@@ -45,9 +45,33 @@ object LlmProviders {
     val DUCKPROXY = LlmProvider(
         "duckproxy", "DuckProxy (duck.ai)", "http://127.0.0.1:3000/v1", false, ""
     )
+    /**
+     * Obscurify.ai via the LOCAL guest proxy (the free path).
+     *
+     * The Obscurify Proxy runs in the terminal (Node, no dependencies) and
+     * translates the guest endpoint (/anon/chat/completions — no key, no
+     * balance) into the OpenAI protocol the app speaks:
+     *   https://github.com/taboia872/ObscurifyProxy
+     *
+     * It speaks plain OpenAI, so the app needs no special case for it — the
+     * same as any other base URL. The catalog is served by the proxy with
+     * the single guest model (DeepSeek V4 Flash).
+     */
+    val OBSCURIFY = LlmProvider(
+        "obscurify", "Obscurify (proxy local)", "http://127.0.0.1:8898/v1", false, ""
+    )
+    /**
+     * The official Obscurify.ai API: one key for 400+ models, no email (the
+     * account is a random 20-character code). It needs a POSITIVE balance —
+     * without one it answers 402 even for the models priced at $0/token.
+     */
+    val OBSCURIFY_API = LlmProvider(
+        "obscurifyapi", "Obscurify.ai (API oficial)", "https://obscurify.ai/v1", true,
+        "Get a key at obscurify.ai/account"
+    )
     val CUSTOM = LlmProvider("custom", "Custom (e.g. Ollama on PC)", "", false, "")
 
-    val ALL = listOf(OPENROUTER, GROQ, OLLAMA_CLOUD, NVIDIA, LOCAL, DUCKPROXY, CUSTOM)
+    val ALL = listOf(OPENROUTER, GROQ, OLLAMA_CLOUD, NVIDIA, LOCAL, DUCKPROXY, OBSCURIFY, OBSCURIFY_API, CUSTOM)
 
     fun byId(id: String): LlmProvider = ALL.firstOrNull { it.id == id } ?: CUSTOM
 }

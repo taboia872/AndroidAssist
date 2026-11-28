@@ -146,6 +146,16 @@ object ModelCatalog {
             url.contains("127.0.0.1:3000") || url.contains("localhost:3000")
 
     /**
+     * Is this an Obscurify endpoint? Either the official API or the local
+     * guest proxy (which serves the same catalog shape).
+     */
+    private fun isObscurifyUrl(url: String): Boolean =
+        AppSettings.config.value.providerId == LlmProviders.OBSCURIFY.id ||
+            AppSettings.config.value.providerId == LlmProviders.OBSCURIFY_API.id ||
+            url.contains("obscurify", ignoreCase = true) ||
+            url.contains("127.0.0.1:8898") || url.contains("localhost:8898")
+
+    /**
      * Map a /models JSON body onto ModelInfo. Field shapes differ per
      * provider — everything is normalized into the same compact line.
      */
@@ -154,6 +164,10 @@ object ModelCatalog {
         // Groq ids now look like "openai/gpt-oss-120b" and were being
         // mistaken for OpenRouter (pricing leaked back into the list).
         val isOpenRouter = baseUrl.contains("openrouter", ignoreCase = true)
+        // Obscurify.ai: one key, 400+ models, priced per token like
+        // OpenRouter, but it names the fields its own way (see below).
+        // The local proxy speaks the same shape, so it counts too.
+        val isObscurify = isObscurifyUrl(baseUrl)
 
         val data: JSONArray = JSONObject(body).optJSONArray("data") ?: JSONArray()
         val out = ArrayList<ModelInfo>(data.length())
@@ -169,32 +183,41 @@ object ModelCatalog {
             val inMods = m.strList("input_modalities").ifEmpty { arch.strList("input_modalities") }
             val outMods = m.strList("output_modalities").ifEmpty { arch.strList("output_modalities") }
             val capsObj = m.optJSONObject("capabilities")
+            // Obscurify says "images": true (it can READ images) and lists the
+            // models that DRAW them under pricing.image_output.
             val supportsVision = inMods.any { it.equals("image", true) } ||
-                (capsObj != null && (capsObj.optString("vision") == "true" || capsObj.has("input_image")))
+                (capsObj != null && (capsObj.optString("vision") == "true" || capsObj.has("input_image"))) ||
+                (isObscurify && m.optBoolean("images", false))
 
             val audioIn = inMods.any { it.equals("audio", true) }
             val audioOut = outMods.any { it.equals("audio", true) }
-            val imageGen = outMods.any { it.equals("image", true) }
+            val pricing = m.optJSONObject("pricing")
+            val imageGen = outMods.any { it.equals("image", true) } ||
+                (pricing != null && pricing.optDouble("image_output", 0.0) > 0.0)
             val omni = supportsVision && audioIn && audioOut
 
-            val contextLength = m.optJSONObject("top_provider")?.optInt("context_length", 0)
-                ?: m.optInt("context_window", 0)
+            // Context: OpenRouter nests it under top_provider, Groq/OpenAI
+            // use "context_window", Obscurify uses a top-level
+            // "context_length". Take the first one that is actually set.
+            val context = m.optJSONObject("top_provider")?.optInt("context_length", 0)
+                ?.takeIf { it > 0 }
+                ?: m.optInt("context_window", 0).takeIf { it > 0 }
+                ?: m.optInt("context_length", 0)
 
-            // --- pricing: OpenRouter ONLY ---
-            val pricing = m.optJSONObject("pricing")
+            // --- pricing: OpenRouter and Obscurify (both price per token) ---
             val promptPrice = pricing?.optString("prompt", "0")?.toDoubleOrNull() ?: 0.0
-            val isFree = !isOpenRouter || pricing == null ||
-                id.endsWith(":free") || promptPrice == 0.0
+            val showsPrice = (isOpenRouter || isObscurify) && pricing != null
+            val isFree = !showsPrice || id.endsWith(":free") || promptPrice == 0.0
 
             // --- compact uniform line ---
             val desc = buildString {
-                if (isOpenRouter && pricing != null) {
+                if (showsPrice) {
                     if (isFree) append("Free")
                     else append(String.format("$%.2f/M", promptPrice * 1_000_000))
                     append(" · ")
                 }
-                if (contextLength > 0) {
-                    append(if (contextLength >= 1000) "${contextLength / 1000}K" else "$contextLength")
+                if (context > 0) {
+                    append(if (context >= 1000) "${context / 1000}K" else "$context")
                     append(" ctx")
                 }
                 val tags = buildList {
@@ -213,12 +236,12 @@ object ModelCatalog {
 
             val score = (if (supportsVision) 2 else 0) + (if (audioIn) 1 else 0) +
                 (if (audioOut) 1 else 0) + (if (imageGen) 2 else 0) +
-                (if (omni) 1 else 0) + (if (contextLength >= 128_000) 1 else 0)
+                (if (omni) 1 else 0) + (if (context >= 128_000) 1 else 0)
 
             out.add(ModelInfo(
                 id = id, name = name, desc = desc,
                 supportsVision = supportsVision, isFree = isFree,
-                contextLength = contextLength,
+                contextLength = context,
                 audioIn = audioIn, audioOut = audioOut, imageGen = imageGen,
                 capabilityScore = score
             ))
