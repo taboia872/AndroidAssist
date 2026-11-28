@@ -77,6 +77,21 @@ object ChatStore {
         if (currentId(context) == id) setCurrentId(context, null)
     }
 
+    /**
+     * Delete EVERY saved chat (the "clear history" button). Returns how
+     * many files were removed. The current chat id is cleared too — the
+     * live conversation stays on screen, it just stops pointing at a file.
+     */
+    fun deleteAll(context: Context): Int {
+        val files = dir(context).listFiles { f -> f.extension == "json" } ?: emptyArray()
+        var removed = 0
+        files.forEach { f ->
+            if (f.delete()) removed++
+        }
+        setCurrentId(context, null)
+        return removed
+    }
+
     // ---------------------------------------------------------------- load
 
     data class Block(val kind: String, val text: String, val detail: String = "")

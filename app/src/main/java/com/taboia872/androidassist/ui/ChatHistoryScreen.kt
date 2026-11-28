@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +62,7 @@ fun ChatHistoryScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     var chats by remember { mutableStateOf(ChatStore.list(context)) }
     var chatToDelete by remember { mutableStateOf<String?>(null) }
+    var showDeleteAll by remember { mutableStateOf(false) }
 
     chatToDelete?.let { chatId ->
         AlertDialog(
@@ -82,6 +84,26 @@ fun ChatHistoryScreen(
         )
     }
 
+    if (showDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAll = false },
+            title = { Text(Strings.t(Strings.deleteAllChats)) },
+            text = { Text(Strings.t(Strings.deleteAllChatsConfirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        ChatStore.deleteAll(context)
+                        chats = ChatStore.list(context)
+                        showDeleteAll = false
+                    }
+                ) { Text(Strings.t(Strings.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAll = false }) { Text(Strings.t(Strings.cancel)) }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -92,6 +114,15 @@ fun ChatHistoryScreen(
                     }
                 },
                 actions = {
+                    if (chats.isNotEmpty()) {
+                        IconButton(onClick = { showDeleteAll = true }) {
+                            Icon(
+                                Icons.Default.DeleteSweep,
+                                Strings.t(Strings.deleteAllChats),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                     onDismiss?.let {
                         IconButton(onClick = it) {
                             Icon(Icons.Default.Close, "Close")
