@@ -1767,7 +1767,6 @@ private fun SettingsItem(
     modifier: Modifier = Modifier
 ) {
     ListItem(
-        modifier = modifier,
         headlineContent = {
             Text(
                 title,
@@ -1813,7 +1812,7 @@ private fun SettingsItem(
         colors = ListItemDefaults.colors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer
         ),
-        modifier = Modifier
+        modifier = modifier
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .clip(MaterialTheme.shapes.large)
             .defaultMinSize(minHeight = 72.dp)
