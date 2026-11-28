@@ -448,7 +448,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(settingsScrollState)
-                    .onGloballyPositioned { scrollColumnTop = it.positionInRoot().y }
+                    .onGloballyPositioned { scrollColumnTop = it.positionInRoot().y.toInt() }
                     .pointerInput(settingsCategory) {
                         // Horizontal-first detection: only claim the gesture when
                         // it is clearly horizontal, so VERTICAL scrolling of the
@@ -1124,7 +1124,7 @@ fun SettingsScreen(
                                 subtitle = Strings.t(Strings.taskToolsHint),
                                 onClick = { onOpenTasks() },
                                 modifier = Modifier.onGloballyPositioned {
-                                    anchorPositions["tasks"] = it.boundsInRoot().top
+                                    anchorPositions["tasks"] = it.boundsInRoot().top.toInt()
                                 }
                             )
                         }
@@ -1181,7 +1181,7 @@ fun SettingsScreen(
                                 subtitle = Strings.t(Strings.promptInspectorSub),
                                 onClick = { onOpenPromptInspector() },
                                 modifier = Modifier.onGloballyPositioned {
-                                    anchorPositions["prompt_inspector"] = it.boundsInRoot().top
+                                    anchorPositions["prompt_inspector"] = it.boundsInRoot().top.toInt()
                                 }
                             )
                         }
@@ -1762,9 +1762,12 @@ private fun SettingsItem(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    trailingArrow: Boolean = true
+    trailingArrow: Boolean = true,
+    /** Lets the caller measure the item (the scroll anchors). */
+    modifier: Modifier = Modifier
 ) {
     ListItem(
+        modifier = modifier,
         headlineContent = {
             Text(
                 title,
