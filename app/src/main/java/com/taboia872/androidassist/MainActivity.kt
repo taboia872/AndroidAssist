@@ -26,6 +26,7 @@ import com.taboia872.androidassist.ui.ChatHistoryScreen
 import com.taboia872.androidassist.ui.ChatScreen
 import com.taboia872.androidassist.ui.ChatSessions
 import com.taboia872.androidassist.ui.PromptInspectorScreen
+import com.taboia872.androidassist.ui.SettingsCategory
 import com.taboia872.androidassist.ui.SettingsScreen
 import com.taboia872.androidassist.ui.TasksScreen
 import com.taboia872.androidassist.ui.theme.AndroidAssistTheme
@@ -73,6 +74,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             var screen by remember { mutableStateOf("chat") }
+            // The Settings tab is owned HERE (not inside the Settings
+            // screen): the trip to the prompt inspector / the task list and
+            // back must land on the same tab the user came from.
+            var settingsCategory by remember {
+                mutableStateOf(SettingsCategory.AI)
+            }
+            // Which Settings item the user opened the sub-screen from, so
+            // coming BACK scrolls to that exact place.
+            var settingsAnchor by remember { mutableStateOf<String?>(null) }
             // A notification of a finished task opens its conversation.
             var resumeChatId by remember {
                 mutableStateOf(
@@ -88,7 +98,15 @@ class MainActivity : ComponentActivity() {
             AndroidAssistTheme {
                 // Android back returns to the CHAT instead of exiting the app
                 // (user report): only exit from the chat screen itself.
-                BackHandler(enabled = screen != "chat") { screen = "chat" }
+                // The SUB-screens of the Settings (the prompt inspector and
+                // the task list) go back to the Settings — not to the chat
+                // (user report: they always landed on the chat).
+                BackHandler(enabled = screen != "chat") {
+                    screen = when (screen) {
+                        "prompt_inspector", "tasks" -> "settings"
+                        else -> "chat"
+                    }
+                }
 
                 val chatSwipeModifier = Modifier
                     .fillMaxSize()
@@ -151,13 +169,24 @@ class MainActivity : ComponentActivity() {
                         when (currentScreen) {
                             "settings" -> SettingsScreen(
                                 onBack = { screen = "chat" },
-                                onOpenTasks = { screen = "tasks" },
-                                onOpenPromptInspector = { screen = "prompt_inspector" }
+                                onOpenTasks = {
+                                    settingsAnchor = "tasks"
+                                    screen = "tasks"
+                                },
+                                onOpenPromptInspector = {
+                                    settingsAnchor = "prompt_inspector"
+                                    screen = "prompt_inspector"
+                                },
+                                initialCategory = settingsCategory,
+                                onCategorySelected = { settingsCategory = it },
+                                scrollToAnchor = settingsAnchor
                             )
                             "prompt_inspector" -> PromptInspectorScreen(
                                 onBack = { screen = "settings" }
                             )
-                            "tasks" -> TasksScreen(onBack = { screen = "chat" })
+                            // The task list is a SUB-screen of the Settings:
+                            // the arrow goes back to them, not to the chat.
+                            "tasks" -> TasksScreen(onBack = { screen = "settings" })
                             "history" -> ChatHistoryScreen(
                                 onChatSelected = { chatId ->
                                     resumeChatId = chatId

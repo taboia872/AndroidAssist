@@ -1,5 +1,6 @@
 package com.taboia872.androidassist.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,9 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(onBack: () -> Unit) {
+    // The Android back button behaves like the ARROW: it returns to the
+    // Settings (the user report: it jumped to the chat instead).
+    BackHandler { onBack() }
     val context = LocalContext.current
     var tasks by remember { mutableStateOf(TaskStore.all(context).byNextRun()) }
     var editing by remember { mutableStateOf<ScheduledTask?>(null) }

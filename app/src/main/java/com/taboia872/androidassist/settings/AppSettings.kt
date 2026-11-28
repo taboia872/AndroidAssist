@@ -541,8 +541,12 @@ object AppSettings {
         p().edit().putString(K_PERSONAS, arr.toString()).apply()
     }
 
-    /** All saved personas. */
+    /**
+     * All saved personas, ALWAYS in ALPHABETICAL order by name (the user
+     * asked for it): the order of creation is not a useful order to read.
+     */
     fun personas(): List<Persona> = loadPersonas()
+        .sortedBy { it.name.trim().lowercase() }
 
     /** Replace the whole persona list (backup restore). */
     fun replacePersonas(list: List<Persona>) {
@@ -685,7 +689,9 @@ object AppSettings {
                     CustomEndpoint(id, o.optString("name").ifBlank { id }, o.optString("baseUrl"))
                 )
             }
-            out
+            // ALWAYS alphabetical by name (the user asked for it): the
+            // creation order is not a useful order to read.
+            out.sortedBy { it.name.trim().lowercase() }
         } catch (e: Exception) {
             emptyList()
         }

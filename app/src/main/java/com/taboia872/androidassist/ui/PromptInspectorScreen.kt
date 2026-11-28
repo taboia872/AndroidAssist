@@ -1,5 +1,6 @@
 package com.taboia872.androidassist.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,9 @@ import java.util.TimeZone
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PromptInspectorScreen(onBack: () -> Unit) {
+    // The Android back button behaves like the ARROW: it returns to the
+    // Settings (the user report: it jumped to the chat instead).
+    BackHandler { onBack() }
     val context = LocalContext.current
     val cfg = AppSettings.config.value
 

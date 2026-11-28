@@ -115,12 +115,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -146,12 +150,19 @@ import com.taboia872.androidassist.tts.FishTts
 import com.taboia872.androidassist.tts.FishVoice
 import kotlinx.coroutines.launch
 
-private enum class SettingsCategory(val label: String) {
-    AI(Strings.t(Strings.aiTab)),
-    VOICE(Strings.t(Strings.voiceTab)),
-    OUTPUT(Strings.t(Strings.outputTab)),
-    TOOLS(Strings.t(Strings.toolsTab)),
-    SYSTEM(Strings.t(Strings.systemTab))
+enum class SettingsCategory(val labelKey: String) {
+    AI(Strings.aiTab),
+    VOICE(Strings.voiceTab),
+    OUTPUT(Strings.outputTab),
+    TOOLS(Strings.toolsTab),
+    SYSTEM(Strings.systemTab);
+
+    /**
+     * The tab label, read at COMPOSITION time — the old constructor
+     * argument froze the label when the class loaded, so switching the app
+     * language did not rename the tabs.
+     */
+    val label: String get() = Strings.t(labelKey)
 }
 
 /**
@@ -252,15 +263,38 @@ fun SettingsScreen(
     /** Opens the scheduled tasks (the MainActivity's screen state). */
     onOpenTasks: (() -> Unit)? = null,
     /** Opens the prompt inspector (the MainActivity's screen state). */
-    onOpenPromptInspector: (() -> Unit)? = null
+    onOpenPromptInspector: (() -> Unit)? = null,
+    /**
+     * The selected tab. It is owned by the MainActivity (not by this
+     * screen) so it survives the trip to the prompt inspector / the task
+     * list and back: the user returns to the tab he came from.
+     */
+    initialCategory: SettingsCategory = SettingsCategory.AI,
+    /** The user picked another tab. */
+    onCategorySelected: (SettingsCategory) -> Unit = { },
+    /**
+     * Scroll to this anchor when the screen appears: the item the user
+     * opened the sub-screen from (the prompt inspector, the task list).
+     * The MainActivity owns it, so coming BACK lands on the exact place
+     * the user left.
+     */
+    scrollToAnchor: String? = null
 ) {
     val cfg by AppSettings.config.collectAsState()
     val provider = LlmProviders.byId(cfg.providerId)
     val context = LocalContext.current
 
-    var settingsCategoryName by rememberSaveable { mutableStateOf(SettingsCategory.AI.name) }
-    val settingsCategory = SettingsCategory.valueOf(settingsCategoryName)
+    // The tab lives OUTSIDE this screen (the MainActivity owns it), so
+    // going to the prompt inspector and coming back lands on the SAME tab
+    // instead of resetting to the first one.
+    val settingsCategory = initialCategory
     val settingsScrollState = rememberScrollState()
+    // The Y position (in the root) of the anchors the user can come back to
+    // (the prompt inspector / the task list item) and of the scrolling
+    // column. The column itself does NOT move when the content scrolls, so
+    // (item - column) is exactly the scroll offset of the item.
+    val anchorPositions = remember { mutableStateMapOf<String, Int>() }
+    var scrollColumnTop by remember { mutableIntStateOf(0) }
     // The swipe that collapses the Settings back to the chat lives in the
     // gesture handler below; keep a FRESH reference to it so the handler
     // never calls a stale callback.
@@ -368,6 +402,21 @@ fun SettingsScreen(
     var showSearchFreshnessDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(settingsCategory) { settingsScrollState.scrollTo(0) }
+    // Coming back from the prompt inspector / the task list: scroll to the
+    // item the user opened, so he lands where he left (the section right
+    // below "Assistente", not the top of the tab).
+    LaunchedEffect(scrollToAnchor) {
+        val anchor = scrollToAnchor ?: return@LaunchedEffect
+        // The position is only known after the item is laid out.
+        repeat(8) {
+            val y = anchorPositions[anchor]
+            if (y != null) {
+                settingsScrollState.scrollTo((y - scrollColumnTop).coerceAtLeast(0))
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(50)
+        }
+    }
 
     val keyStatus = if (provider.requiresKey) {
         val n = AppSettings.keysFor(provider.id).size
@@ -399,6 +448,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(settingsScrollState)
+                    .onGloballyPositioned { scrollColumnTop = it.positionInRoot().y }
                     .pointerInput(settingsCategory) {
                         // Horizontal-first detection: only claim the gesture when
                         // it is clearly horizontal, so VERTICAL scrolling of the
@@ -430,12 +480,10 @@ fun SettingsScreen(
                                 val idx = SettingsCategory.entries.indexOf(settingsCategory)
                                 val threshold = 90.dp.toPx()
                                 if (dx < -threshold && idx < SettingsCategory.entries.size - 1) {
-                                    settingsCategoryName =
-                                        SettingsCategory.entries[idx + 1].name
+                                    onCategorySelected(SettingsCategory.entries[idx + 1])
                                 } else if (dx > threshold) {
                                     if (idx > 0) {
-                                        settingsCategoryName =
-                                            SettingsCategory.entries[idx - 1].name
+                                        onCategorySelected(SettingsCategory.entries[idx - 1])
                                     } else {
                                         // FIRST TAB (Modelo): there is no tab
                                         // before it, so the drag LEFT->RIGHT
@@ -461,7 +509,7 @@ fun SettingsScreen(
 
                 SettingsCategoryTabs(
                     selectedCategory = settingsCategory,
-                    onCategorySelected = { settingsCategoryName = it.name }
+                    onCategorySelected = { onCategorySelected(it) }
                 )
 
                 if (settingsCategory == SettingsCategory.AI) {
@@ -1074,7 +1122,10 @@ fun SettingsScreen(
                                 icon = Icons.Default.Schedule,
                                 title = Strings.t(Strings.tasksTitle),
                                 subtitle = Strings.t(Strings.taskToolsHint),
-                                onClick = { onOpenTasks() }
+                                onClick = { onOpenTasks() },
+                                modifier = Modifier.onGloballyPositioned {
+                                    anchorPositions["tasks"] = it.boundsInRoot().top
+                                }
                             )
                         }
                     }
@@ -1119,14 +1170,19 @@ fun SettingsScreen(
                         }
                     }
                     if (onOpenPromptInspector != null) {
-                        // The LAST setting of the System tab: the prompt
-                        // inspector (what the app would send, and its size).
-                        SettingsSection(title = Strings.t(Strings.promptInspectorTitle)) {
+                        // The LAST section of the System tab, right below
+                        // "Assistente": "Avancado" holds the prompt inspector
+                        // (what the app would send, and its size). The back
+                        // button of the inspector lands here.
+                        SettingsSection(title = Strings.t(Strings.advanced)) {
                             SettingsItem(
                                 icon = Icons.Default.Visibility,
                                 title = Strings.t(Strings.promptInspectorTitle),
                                 subtitle = Strings.t(Strings.promptInspectorSub),
-                                onClick = { onOpenPromptInspector() }
+                                onClick = { onOpenPromptInspector() },
+                                modifier = Modifier.onGloballyPositioned {
+                                    anchorPositions["prompt_inspector"] = it.boundsInRoot().top
+                                }
                             )
                         }
                     }
