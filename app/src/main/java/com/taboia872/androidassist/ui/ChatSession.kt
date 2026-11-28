@@ -3,6 +3,7 @@ package com.taboia872.androidassist.ui
 import com.taboia872.androidassist.i18n.Strings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import com.taboia872.androidassist.llm.LlmClient
 import com.taboia872.androidassist.llm.StreamEvent
@@ -220,6 +221,9 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
         status = ""
         busy = false
         turnMsgIdx = -1
+        // The per-chat tool overrides belong to the CONVERSATION: a new
+        // chat starts with every tool the user allows.
+        clearToolOverrides()
         context?.let { ChatStore.setCurrentId(it, chatId) }
     }
 
@@ -426,6 +430,15 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
                         toolResult = "The tool '$toolName' is DISABLED by the user " +
                             "(Settings > Tools). Do NOT use it and do NOT pretend it " +
                             "worked — tell the user it is turned off."
+                        addBlock("tool", toolHeader, "")
+                    } else if (knownTool && toolOverrides[abilityOf(toolName)] == false) {
+                        // The user unmarked this tool IN THE CHAT ("+" menu):
+                        // it is not declared to the model, and if the model
+                        // calls it anyway, refuse instead of running it.
+                        toolHeader = "\ud83d\udd12 $toolName"
+                        toolResult = "The tool '$toolName' is turned OFF for this " +
+                            "chat. Do NOT use it and do NOT pretend it worked — " +
+                            "tell the user it is turned off here."
                         addBlock("tool", toolHeader, "")
                     } else if (toolName == "web_search" && searchKey in webSearchQueries) {
                         // The SAME term was already searched in this turn.
@@ -701,6 +714,9 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
             allowWebSearch = allowWebSearch,
             webSearchOverride = webSearchOverride,
             allowedTools = turnAllowedTools,
+            // The chat's own tool switches (the "+" menu): they only turn
+            // abilities OFF for this conversation.
+            toolOverrides = toolOverrides.toMap(),
             cfgOverride = turnConfigOverride,
             // The DuckProxy maps this id to a duck.ai chat.
             conversationId = chatId
@@ -776,6 +792,22 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
      * setting in the Configurations).
      */
     var webSearchOverride: Boolean? = null
+
+    /**
+     * The chat's OWN switches for the device abilities: an ability id set
+     * to FALSE is NOT declared to the model in this chat. Missing id =
+     * follow the user's global setting.
+     *
+     * The global setting stays the source of truth for what the app MAY
+     * do; this map only NARROWS it for this conversation (the user asked
+     * to unmark a tool in the chat without changing the Configurations).
+     */
+    var toolOverrides: MutableMap<String, Boolean> = mutableStateMapOf()
+
+    /** Reset the per-chat tool overrides (a new chat starts clean). */
+    fun clearToolOverrides() {
+        toolOverrides.clear()
+    }
 
     /** "The model answered" notification (no content) when backgrounded. */
     private fun notifyAnswered() {
@@ -924,3 +956,11 @@ object ChatSessions {
     }
 
 }
+
+
+/**
+ * The ability that covers a tool function name (null when the tool is not
+ * an ability — web_search and the memory tools have their own switches).
+ */
+private fun abilityOf(toolName: String): String? =
+    com.taboia872.androidassist.tools.ToolAbility.of(toolName)

@@ -77,15 +77,15 @@ data class AppConfig(
     val appLanguage: String = "",
     /** Theme: "dynamic" (Material You), "light", "dark"; "" = follow system (static teal) */
     val appTheme: String = "",
-    /** Device tools (alarm, timer, calendar, open app, clipboard, share) */
-    val deviceToolsEnabled: Boolean = true,
     /**
-     * Per-ability switches for the Android abilities (JSON map:
-     * ability id -> enabled). A MISSING id means ENABLED, so installs that
-     * never touched the switches keep every ability available.
-     * [deviceToolsEnabled] is the master switch for the whole group.
+     * Device tools (alarm, timer, calendar, open app, clipboard, share,
+     * location, map, files, messaging, open_url, scheduled tasks) — the
+     * MASTER switch of the group. The per-ability choice is made in the
+     * CHAT (the "+" menu), which can only turn an ability off for that
+     * conversation.
      */
-    val deviceToolToggles: String = "{}",
+    val deviceToolsEnabled: Boolean = true,
+
     /**
      * Memory tools (save_memory / search_memories / forget_memory) — INDEPENDENT
      * from the device tools: turning the Android abilities off must NOT kill
@@ -318,7 +318,6 @@ object AppSettings {
     private const val K_NO_THINK = "no_think"
     private const val K_SLIM_PROMPT = "slim_prompt"
     private const val K_DEVICE_TOOLS = "device_tools"
-    private const val K_DEVICE_TOOL_TOGGLES = "device_tool_toggles"
     private const val K_MEMORY_TOOLS = "memory_tools"
     private const val K_MEMORIES_IN_PROMPT = "memories_in_prompt"
     private const val K_MAX_TOOL_CALLS = "max_tool_calls"
@@ -450,7 +449,6 @@ object AppSettings {
             noThink = p.getBoolean(K_NO_THINK, false),
             slimPrompt = p.getBoolean(K_SLIM_PROMPT, true),
             deviceToolsEnabled = p.getBoolean(K_DEVICE_TOOLS, true),
-            deviceToolToggles = p.getString(K_DEVICE_TOOL_TOGGLES, "{}") ?: "{}",
             memoryToolsEnabled = p.getBoolean(K_MEMORY_TOOLS, true),
             memoriesInPrompt = p.getBoolean(K_MEMORIES_IN_PROMPT, true),
             maxToolCalls = p.getInt(K_MAX_TOOL_CALLS, 4),
@@ -502,7 +500,6 @@ object AppSettings {
             .putBoolean(K_NO_THINK, next.noThink)
             .putBoolean(K_SLIM_PROMPT, next.slimPrompt)
             .putBoolean(K_DEVICE_TOOLS, next.deviceToolsEnabled)
-            .putString(K_DEVICE_TOOL_TOGGLES, next.deviceToolToggles)
             .putBoolean(K_MEMORY_TOOLS, next.memoryToolsEnabled)
             .putBoolean(K_MEMORIES_IN_PROMPT, next.memoriesInPrompt)
             .putInt(K_MAX_TOOL_CALLS, next.maxToolCalls)
@@ -815,49 +812,23 @@ object AppSettings {
         update { it.copy(allowedApps = arr.toString()) }
     }
 
-    // ------------------------------------------------- per-ability toggles
+    // ------------------------------------------------- device abilities
 
     /**
-     * The per-ability switch map (ability id -> enabled). A MISSING id means
-     * ENABLED — only the abilities the user explicitly turned off are false.
+     * Is this Android ability available to the model? The MASTER switch
+     * ([deviceToolsEnabled]) gates the whole group — there is no per-ability
+     * switch in the Configurations. The per-chat narrowing (the "+" menu of
+     * the chat screen) lives in the ChatSession and is applied when the
+     * request declares the tools.
      */
-    fun abilityToggles(): Map<String, Boolean> = parseAbilityToggles(_config.value.deviceToolToggles)
-
-    /** Parse the ability map from a raw JSON string. */
-    private fun parseAbilityToggles(json: String): Map<String, Boolean> = try {
-        val obj = JSONObject(json)
-        val out = mutableMapOf<String, Boolean>()
-        for (k in obj.keys()) out[k] = obj.optBoolean(k, true)
-        out
-    } catch (e: Exception) {
-        emptyMap()
-    }
+    fun abilityEnabled(abilityId: String): Boolean = _config.value.deviceToolsEnabled
 
     /**
-     * Is this Android ability available to the model? Needs BOTH the master
-     * switch (deviceToolsEnabled) AND the ability's own switch.
-     *
-     * [togglesJson] is the raw map from the observed config — passing it
-     * keeps the UI reactive (the switch re-reads the value on every
-     * recomposition instead of reading the flow imperatively).
+     * Same check, but the master switch comes from the OBSERVED config —
+     * passing it keeps the UI reactive (the switch re-reads the value on
+     * every recomposition instead of reading the flow imperatively).
      */
-    fun abilityEnabled(abilityId: String, togglesJson: String): Boolean {
-        if (!_config.value.deviceToolsEnabled) return false
-        return parseAbilityToggles(togglesJson)[abilityId] ?: true
-    }
-
-    /** Same check, reading the live config directly (non-UI callers). */
-    fun abilityEnabled(abilityId: String): Boolean =
-        abilityEnabled(abilityId, _config.value.deviceToolToggles)
-
-    /** Turn one ability on/off (its own switch; the master stays untouched). */
-    fun setAbilityEnabled(abilityId: String, enabled: Boolean) = update { c ->
-        val map = parseAbilityToggles(c.deviceToolToggles).toMutableMap()
-        map[abilityId] = enabled
-        val obj = JSONObject()
-        map.forEach { (k, v) -> obj.put(k, v) }
-        c.copy(deviceToolToggles = obj.toString())
-    }
+    fun abilityEnabled(abilityId: String, masterOn: Boolean): Boolean = masterOn
 
     /** Is this tool function allowed right now? */
     fun toolAllowed(toolName: String): Boolean {

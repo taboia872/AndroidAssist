@@ -351,7 +351,15 @@ object LlmClient {
         toolsEnabled: Boolean,
         allowWebSearch: Boolean,
         allowedTools: List<String>?,
-        webSearchOverride: Boolean?
+        webSearchOverride: Boolean?,
+        /**
+         * The chat's own switches for the device abilities: an ability set
+         * to FALSE is not declared to the model in THIS chat. Missing id =
+         * follow the global setting. This only NARROWS the global state —
+         * the user can unmark a tool in the chat without changing the
+         * Configurations.
+         */
+        toolOverrides: Map<String, Boolean>? = null
     ): Pair<org.json.JSONArray, List<String>> {
         val specs = org.json.JSONArray()
         val names = mutableListOf<String>()
@@ -373,7 +381,11 @@ object LlmClient {
         }
         // Android abilities — ONE BY ONE (the user can switch each).
         deviceToolSpecs().forEach { (ability, spec) ->
-            if (AppSettings.abilityEnabled(ability) &&
+            // The global setting gates the whole group; the chat's own
+            // override can only turn one OFF (never on, so the chat cannot
+            // grant a tool the user disabled in the Configurations).
+            val chatAllows = toolOverrides?.get(ability) ?: true
+            if (AppSettings.abilityEnabled(ability) && chatAllows &&
                 (allowedTools == null || allowedTools.contains(ability))
             ) specs.put(spec)
         }
@@ -455,6 +467,12 @@ object LlmClient {
          */
         allowedTools: List<String>? = null,
         /**
+         * The chat's own switches for the device abilities (the "+" menu
+         * of the chat screen). An ability set to FALSE is not declared in
+         * THIS chat. Null = no chat-level override.
+         */
+        toolOverrides: Map<String, Boolean>? = null,
+        /**
          * A different configuration for THIS request (the scheduled
          * task falls back to the cloud when the local server is down).
          */
@@ -508,7 +526,8 @@ object LlmClient {
             // NOW) and are read back from the very same specs, so the prompt
             // and the declared tools can never drift apart.
             val (specs, declaredToolNames) = buildSpecs(
-                cfg, toolsEnabled, allowWebSearch, allowedTools, webSearchOverride
+                cfg, toolsEnabled, allowWebSearch, allowedTools, webSearchOverride,
+                toolOverrides
             )
             if (specs.length() > 0) {
                 put("tools", specs)

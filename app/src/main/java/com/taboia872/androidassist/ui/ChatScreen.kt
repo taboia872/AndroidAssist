@@ -144,6 +144,14 @@ fun ChatScreen(
 
     // ---- the "+" menu (attach, web search, tools) ----
     var showToolsMenu by remember { mutableStateOf(false) }
+    // The tool switches of the "+" menu are the CHAT's own: they never
+    // change the global Configuracoes. The effective state is the global
+    // one AND the chat's override (an override can only turn a tool OFF).
+    fun chatToolOn(abilityId: String): Boolean {
+        val globalOn = AppSettings.abilityEnabled(abilityId, cfg.deviceToolsEnabled)
+        val chatOn = session.toolOverrides[abilityId] ?: true
+        return globalOn && chatOn
+    }
     // null = the user's own setting (the Configurations).
     var webSearchOn by remember { mutableStateOf<Boolean?>(null) }
     val webSearchEffective = webSearchOn
@@ -634,10 +642,15 @@ fun ChatScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
+                            // The chat's OWN switch: it does NOT touch the
+                            // global setting (Configuracoes > Ferramentas) —
+                            // it only turns this tool off for THIS chat.
+                            // The value comes from the OBSERVED state, so the
+                            // switch really flips when tapped.
                             Switch(
-                                checked = AppSettings.abilityEnabled(row.id),
+                                checked = chatToolOn(row.id),
                                 onCheckedChange = { on ->
-                                    AppSettings.setAbilityEnabled(row.id, on)
+                                    session.toolOverrides[row.id] = on
                                 }
                             )
                         }

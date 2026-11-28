@@ -1,13 +1,10 @@
 package com.taboia872.androidassist.tools
 
 /**
- * The Android abilities the assistant can use, each ONE independently
- * toggleable (Settings > Tools). The master switch
+ * The Android abilities the assistant can use. The master switch
  * (AppSettings.deviceToolsEnabled) gates the whole group; the per-ability
- * switches live in AppSettings.deviceToolToggles (a JSON map).
- *
- * A MISSING id in that map means ENABLED — installs that never touched the
- * switches keep every ability available.
+ * choice lives in the CHAT (the "+" menu of the chat screen), which can
+ * only turn an ability OFF for that conversation.
  *
  * The web search (web_search) and the memory tools
  * (save_memory/search_memories/forget_memory) are NOT abilities: they have

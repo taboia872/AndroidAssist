@@ -781,15 +781,19 @@ fun SettingsScreen(
                         SettingsItemWithSwitch(
                             icon = Icons.Default.Build,
                             title = Strings.t(Strings.deviceToolsLabel),
-                            subtitle = Strings.t(Strings.deviceToolsSub),
+                            subtitle = Strings.t(Strings.deviceToolsChatHint),
                             checked = cfg.deviceToolsEnabled,
                             onCheckedChange = { on ->
                                 AppSettings.update { it.copy(deviceToolsEnabled = on) }
                             }
                         )
-                        // Each ability has its OWN switch and a short
-                        // description of what it does. Groups are rendered
-                        // as sub-headings inside the section.
+                        // The abilities are listed to explain WHAT the model
+                        // can do. There is NO per-ability switch here on
+                        // purpose: the device tools stay enabled and the
+                        // user unmarks the ones he does not want IN THE CHAT
+                        // (the "+" menu of the chat screen). Two places
+                        // controlling the same switch was the conflict the
+                        // user reported.
                         if (cfg.deviceToolsEnabled) {
                             abilityGroups.forEach { (groupTitleKey, rows) ->
                                 Text(
@@ -801,19 +805,12 @@ fun SettingsScreen(
                                     )
                                 )
                                 rows.forEach { row ->
-                                    SettingsItemWithSwitch(
+                                    SettingsItem(
                                         icon = row.icon,
                                         title = Strings.t(row.titleKey),
                                         subtitle = Strings.t(row.descKey),
-                                        // Derived from the OBSERVED config so
-                                        // the switch reflects the stored value
-                                        // on every recomposition.
-                                        checked = AppSettings.abilityEnabled(
-                                            row.id, cfg.deviceToolToggles
-                                        ),
-                                        onCheckedChange = { on ->
-                                            AppSettings.setAbilityEnabled(row.id, on)
-                                        }
+                                        onClick = { },
+                                        trailingArrow = false
                                     )
                                 }
                             }
