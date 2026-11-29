@@ -8,12 +8,23 @@ que está planejado** — se um chat encher, retome lendo este arquivo + a skill
 
 ---
 
-## Estado atual (v0.3.0, 2026-11-16)
+## Estado atual (v0.5.0, 2026-11-29)
 
 Já existe e funciona:
 
 - Chat multi-provider com streaming, blocos (pensamento/resposta/tool), markdown,
-  visão (imagem), PDFs.
+  visão (imagem), PDFs. Provedores: OpenRouter, Groq, Ollama Cloud/PC, NVIDIA NIM,
+  Local (llama.cpp), DuckProxy, Obscurify (proxy local grátis + API oficial) e
+  endpoints custom.
+- Botão "+" no chat: anexar foto, anexar documento, busca web por conversa e as
+  ferramentas do celular por conversa (as ferramentas globais ficam sempre
+  habilitadas; o chat só desmarca).
+- Inspetor de prompt (Configurações › Sistema › Avançado): o system prompt, o
+  JSON das tools, o ponto onde entra a mensagem e o tamanho exato.
+- Modo "prompt enxuto" (descrições de uma linha) e memórias em dois
+  interruptores (ler x guardar).
+- Preset "Local (llama.cpp)" e a entrada do DuckProxy no seletor de provider.
+- Histórico: apagar um chat ou todos de uma vez.
 - Voz: STT (sistema ou Groq Whisper) e TTS (sistema ou FishAudio), com VAD adaptativo.
 - Tools independentes com **toggle por habilidade**: busca web, habilidades
   Android (alarme, timer, agenda, abrir app,剪贴板, compartilhar, localização,
