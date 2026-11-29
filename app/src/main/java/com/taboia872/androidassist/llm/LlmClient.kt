@@ -500,6 +500,12 @@ object LlmClient {
         }
         // The DuckProxy has its own dialect (see LlmProviders.DUCKPROXY).
         val isDuckProxy = cfg.providerId == LlmProviders.DUCKPROXY.id
+        // Backends that read the OpenAI-style `reasoning_effort` knob:
+        // the DuckProxy and Obscurify (the local proxy translates the
+        // llama.cpp dialect for the guest endpoint).
+        val usesReasoningEffort = isDuckProxy ||
+            cfg.providerId == LlmProviders.OBSCURIFY.id ||
+            cfg.providerId == LlmProviders.OBSCURIFY_API.id
 
         val body = JSONObject().apply {
             put("model", cfg.model)
@@ -511,14 +517,16 @@ object LlmClient {
             // The DuckProxy reads reasoning_effort (it maps it to the
             // reasoning button of the site), so the switch works there too.
             if (AppSettings.config.value.noThink) {
-                if (isDuckProxy) {
+                if (usesReasoningEffort) {
+                    // OpenAI-style reasoning knob (DuckProxy, Obscurify).
                     put("reasoning_effort", "none")
                 } else {
+                    // Local thinking models (llama.cpp and friends).
                     put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
                 }
-            } else if (isDuckProxy) {
-                // The switch is OFF: the model SHOULD think. The proxy only
-                // turns the reasoning on when it is told to.
+            } else if (usesReasoningEffort) {
+                // The switch is OFF: the model SHOULD think. These backends
+                // only turn the reasoning on when they are told to.
                 put("reasoning_effort", "low")
             }
             // Tool specs + the NAMES actually declared. The names feed the
