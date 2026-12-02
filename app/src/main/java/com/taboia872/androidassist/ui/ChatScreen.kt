@@ -144,12 +144,14 @@ fun ChatScreen(
 
     // ---- the "+" menu (attach, web search, tools) ----
     var showToolsMenu by remember { mutableStateOf(false) }
-    // The tool switches of the "+" menu are the CHAT's own: they never
-    // change the global Configuracoes. The effective state is the global
-    // one AND the chat's override (an override can only turn a tool OFF).
+    // The tool switches of the "+" menu are the user's own choice: they
+    // are PERSISTED, so what is unmarked here stays unmarked in the next
+    // chat too (the user asked for it). The effective state is the master
+    // switch AND the saved per-ability choice.
     fun chatToolOn(abilityId: String): Boolean {
         val globalOn = AppSettings.abilityEnabled(abilityId, cfg.deviceToolsEnabled)
-        val chatOn = session.toolOverrides[abilityId] ?: true
+        val chatOn = session.toolOverrides[abilityId]
+            ?: !AppSettings.isAbilityDisabled(abilityId)
         return globalOn && chatOn
     }
     // null = the user's own setting (the Configurations).
@@ -642,15 +644,15 @@ fun ChatScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
-                            // The chat's OWN switch: it does NOT touch the
-                            // global setting (Configuracoes > Ferramentas) —
-                            // it only turns this tool off for THIS chat.
-                            // The value comes from the OBSERVED state, so the
-                            // switch really flips when tapped.
+                            // The user's own switch for this tool. The
+                            // choice is PERSISTED (it follows the user into
+                            // the next chat). The value comes from the
+                            // OBSERVED state, so the switch really flips
+                            // when tapped.
                             Switch(
                                 checked = chatToolOn(row.id),
                                 onCheckedChange = { on ->
-                                    session.toolOverrides[row.id] = on
+                                    session.setToolOverride(row.id, on)
                                 }
                             )
                         }

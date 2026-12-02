@@ -221,8 +221,8 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
         status = ""
         busy = false
         turnMsgIdx = -1
-        // The per-chat tool overrides belong to the CONVERSATION: a new
-        // chat starts with every tool the user allows.
+        // The "+" switches are PERSISTED: a new chat keeps the tools the
+        // user turned off (see loadToolOverrides).
         clearToolOverrides()
         context?.let { ChatStore.setCurrentId(it, chatId) }
     }
@@ -389,6 +389,9 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
             // way of the model doing more than one search per turn. Only
             // the SAME term repeated is the loop that burned the quota.
             val webSearchQueries = mutableSetOf<String>()
+            // ONE save per turn (the tool's own description promises it):
+            // a model that spams memories fills the prompt with noise.
+            var memorySaves = 0
             while (callId != null && toolRound < maxToolCalls) {
                 toolRound++
                 // EVERY call the model made in THIS round. A model can ask
@@ -498,6 +501,17 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
                             } catch (e: Exception) { org.json.JSONObject() }
                             when (toolName) {
                                 "save_memory" -> {
+                                    if (memorySaves >= 1) {
+                                        toolHeader = "\ud83d\udd12 save_memory"
+                                        toolResult = "You already saved a memory in " +
+                                            "this turn. Do NOT save another one now — " +
+                                            "answer the user instead."
+                                        addBlock("tool", toolHeader, "")
+                                    } else {
+                                    memorySaves++
+                                    // The kind is normalized by the store:
+                                    // an unknown kind becomes a "fact"
+                                    // (never an invisible one).
                                     val kind = argsObj.optString("kind", "fact")
                                     val text = argsObj.optString("text", "")
                                     val mem = withContext(Dispatchers.IO) {
@@ -509,6 +523,7 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
                                         (if (mem.kind == "core") "this instruction from NOW ON in every reply"
                                          else "this when relevant") + "."
                                     addBlock("tool", toolHeader, "")
+                                    }
                                 }
                                 "search_memories" -> {
                                     val q0 = argsObj.optString("query", "")
@@ -798,15 +813,33 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
      * to FALSE is NOT declared to the model in this chat. Missing id =
      * follow the user's global setting.
      *
-     * The global setting stays the source of truth for what the app MAY
-     * do; this map only NARROWS it for this conversation (the user asked
-     * to unmark a tool in the chat without changing the Configurations).
+     * The state is PERSISTED in AppSettings: what the user unmarks stays
+     * unmarked in the NEXT CHAT too (the old per-chat map was wiped by
+     * reset(), which re-enabled everything — the user reported it).
+     *
+     * TRUE = the user turned the ability back ON in this chat; FALSE = it
+     * is off. The map only holds what the user touched.
      */
     var toolOverrides: MutableMap<String, Boolean> = mutableStateMapOf()
 
-    /** Reset the per-chat tool overrides (a new chat starts clean). */
-    fun clearToolOverrides() {
+    /** Load the persisted "+" state into this chat (new chat / app start). */
+    fun loadToolOverrides() {
         toolOverrides.clear()
+        AppSettings.disabledAbilityList().forEach { toolOverrides[it] = false }
+    }
+
+    /**
+     * The user toggled an ability in the "+" menu: the choice is SAVED
+     * (so it survives a new chat) and the map is updated for the UI.
+     */
+    fun setToolOverride(abilityId: String, enabled: Boolean) {
+        toolOverrides[abilityId] = enabled
+        AppSettings.setAbilityDisabled(abilityId, !enabled)
+    }
+
+    /** Reset the per-chat tool overrides (a new chat keeps the saved ones). */
+    fun clearToolOverrides() {
+        loadToolOverrides()
     }
 
     /** "The model answered" notification (no content) when backgrounded. */
@@ -949,8 +982,8 @@ object ChatSessions {
         synchronized(this) {
             if (initialized) return
             val app = context.applicationContext
-            main = ChatSession(app)
-            overlay = ChatSession(app)
+            main = ChatSession(app).also { it.loadToolOverrides() }
+            overlay = ChatSession(app).also { it.loadToolOverrides() }
             initialized = true
         }
     }

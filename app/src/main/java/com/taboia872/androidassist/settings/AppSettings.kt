@@ -169,7 +169,16 @@ data class AppConfig(
      * scheduled task when the local llama.cpp server is down (the
      * configured model is a local one and does not exist in the cloud).
      */
-    val lastCloudModel: String = ""
+    val lastCloudModel: String = "",
+    /**
+     * The abilities the user turned OFF in the chat's "+" menu.
+     * JSON array of ability ids (e.g. ["location","open_url"]).
+     *
+     * PERSISTED on purpose: the user's choice survives a NEW CHAT (the
+     * old behavior re-enabled everything when a new chat started, which
+     * the user reported as a bug).
+     */
+    val disabledAbilities: String = "[]"
 ) {
     /**
      * The active provider's keys (ALL of them). Empty = no key saved.
@@ -321,6 +330,7 @@ object AppSettings {
     private const val K_WORKSPACE_FOLDER = "workspace_folder_uri"
     private const val K_SHOW_REPLY_IN_NOTIFICATION = "show_reply_in_notification"
     private const val K_LAST_CLOUD_MODEL = "last_cloud_model"
+    private const val K_DISABLED_ABILITIES = "disabled_abilities"
     private const val K_PERSONAS = "personas_json"
     private const val K_LEGACY_KEY = "api_key" // pre per-provider layout
 
@@ -450,6 +460,7 @@ object AppSettings {
             workspaceFolderUri = p.getString(K_WORKSPACE_FOLDER, "") ?: "",
             showReplyInNotification = p.getBoolean(K_SHOW_REPLY_IN_NOTIFICATION, false),
             lastCloudModel = p.getString(K_LAST_CLOUD_MODEL, "") ?: "",
+            disabledAbilities = p.getString(K_DISABLED_ABILITIES, "[]") ?: "[]",
         )
     }
 
@@ -499,6 +510,7 @@ object AppSettings {
             .putString(K_WORKSPACE_FOLDER, next.workspaceFolderUri)
             .putBoolean(K_SHOW_REPLY_IN_NOTIFICATION, next.showReplyInNotification)
             .putString(K_LAST_CLOUD_MODEL, next.lastCloudModel)
+            .putString(K_DISABLED_ABILITIES, next.disabledAbilities)
             .apply()
         _config.value = next
     }
@@ -790,20 +802,49 @@ object AppSettings {
     // ------------------------------------------------- device abilities
 
     /**
-     * Is this Android ability available to the model? The MASTER switch
-     * ([deviceToolsEnabled]) gates the whole group — there is no per-ability
-     * switch in the Configurations. The per-chat narrowing (the "+" menu of
-     * the chat screen) lives in the ChatSession and is applied when the
-     * request declares the tools.
+     * The abilities the user turned OFF in the chat's "+" menu.
+     * Persisted: the choice follows the user into a NEW CHAT.
      */
-    fun abilityEnabled(abilityId: String): Boolean = _config.value.deviceToolsEnabled
+    fun disabledAbilityList(): List<String> = try {
+        val arr = org.json.JSONArray(_config.value.disabledAbilities)
+        (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+    } catch (e: Exception) { emptyList() }
+
+    /** Turn one ability OFF (or back ON) — persisted for the next chats. */
+    fun setAbilityDisabled(abilityId: String, disabled: Boolean) {
+        val cur = disabledAbilityList().toMutableList()
+        val has = cur.contains(abilityId)
+        if (disabled && !has) cur.add(abilityId)
+        if (!disabled && has) cur.remove(abilityId)
+        val arr = org.json.JSONArray()
+        cur.forEach { arr.put(it) }
+        update { it.copy(disabledAbilities = arr.toString()) }
+    }
+
+    /** Is this ability switched OFF by the user (the "+" menu)? */
+    fun isAbilityDisabled(abilityId: String): Boolean =
+        disabledAbilityList().contains(abilityId)
+
+    /**
+     * Is this Android ability available to the model? TWO conditions:
+     *  - the MASTER switch ([deviceToolsEnabled]) gates the whole group;
+     *  - the ability must not be in the user's SAVED "off" list (the "+"
+     *    menu of the chat screen — the choice is persisted, so it follows
+     *    the user into the next chat).
+     *
+     * This is the SINGLE source of truth: the prompt, the tool specs and
+     * the runtime check all read it, so they can never disagree.
+     */
+    fun abilityEnabled(abilityId: String): Boolean =
+        _config.value.deviceToolsEnabled && !isAbilityDisabled(abilityId)
 
     /**
      * Same check, but the master switch comes from the OBSERVED config —
      * passing it keeps the UI reactive (the switch re-reads the value on
      * every recomposition instead of reading the flow imperatively).
      */
-    fun abilityEnabled(abilityId: String, masterOn: Boolean): Boolean = masterOn
+    fun abilityEnabled(abilityId: String, masterOn: Boolean): Boolean =
+        masterOn && !isAbilityDisabled(abilityId)
 
     /** Is this tool function allowed right now? */
     fun toolAllowed(toolName: String): Boolean {
