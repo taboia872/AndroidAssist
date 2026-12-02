@@ -20,9 +20,8 @@ data class ScheduledTask(
     val prompt: String,
     /**
      * The tools the task MAY use: the ability ids (alarm, timer,
-     * calendar, open_app, clipboard, share, location, map, files,
-     * messaging, open_url) + "web_search" + "memory". Empty = no tools
-     * at all (the model only writes the report).
+     * calendar, location, files, open_url) + "web_search" + "memory".
+     * Empty = no tools at all (the model only writes the report).
      */
     val allowedTools: List<String> = emptyList(),
     /** "daily" | "weekly" | "once". */

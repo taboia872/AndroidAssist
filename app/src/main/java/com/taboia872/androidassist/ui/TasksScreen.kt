@@ -297,13 +297,8 @@ private fun TaskEditor(
         ToolAbility.ALARM to Strings.t(Strings.abilityAlarm),
         ToolAbility.TIMER to Strings.t(Strings.abilityTimer),
         ToolAbility.CALENDAR to Strings.t(Strings.abilityCalendar),
-        ToolAbility.OPEN_APP to Strings.t(Strings.abilityOpenApp),
-        ToolAbility.CLIPBOARD to Strings.t(Strings.abilityClipboard),
-        ToolAbility.SHARE to Strings.t(Strings.abilityShare),
         ToolAbility.LOCATION to Strings.t(Strings.abilityLocation),
-        ToolAbility.MAP to Strings.t(Strings.abilityMap),
         ToolAbility.FILES to Strings.t(Strings.abilityFiles),
-        ToolAbility.MESSAGING to Strings.t(Strings.abilityMessaging),
         ToolAbility.OPEN_URL to Strings.t(Strings.abilityOpenUrl),
         "memory" to Strings.t(Strings.memoriesManageLabel)
     )

@@ -11,12 +11,9 @@
     <!-- add_calendar_event: DIRECT save mode (runtime permission) -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
-    <!-- get_location / open_map tools -->
+    <!-- get_location tool -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- send_message: resolve the contact by name in the agenda
-         (runtime permission, asked only when the user enables it) -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Scheduled tasks: the alarm wakes the app, the reboot re-arms
          the alarms, and the task runs in a foreground service (the
          exact alarm is also what allows starting it from the
@@ -26,7 +23,6 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- open_map resolves geo: URIs; visible map apps are queried at runtime -->
 
 
     <!-- API 30+: without these <queries> the system speech recognizer is
@@ -46,24 +42,6 @@
         <intent>
             <action android:name="android.intent.action.INSERT" />
             <data android:mimeType="vnd.android.cursor.dir/event" />
-        </intent>
-        <!-- open_map: Organic Maps / woheller69 maps / OsmAnd (geo: URIs) -->
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="geo" />
-        </intent>
-        <!-- send_message: messaging apps must be visible (API 30+) -->
-        <intent>
-            <action android:name="android.intent.action.SEND" />
-            <data android:mimeType="text/plain" />
-        </intent>
-        <!-- open_app: the launcher apps the assistant may open. WITHOUT
-             this, queryIntentActivities(MAIN/LAUNCHER) returns an EMPTY
-             list on Android 11+ (package visibility filtering) and the
-             tool can never find any app. -->
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 

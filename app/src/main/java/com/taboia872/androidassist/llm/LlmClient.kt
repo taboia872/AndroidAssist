@@ -161,43 +161,10 @@ object LlmClient {
                 "description" to ("string" to "Optional event description/location")
             )
         ),
-        ToolAbility.OPEN_APP to tool(
-            "open_app",
-            "Open an installed app on the user's phone by name (e.g. WhatsApp, Spotify, Camera).",
-            "app_name" to "App name as the user said it",
-            required = listOf("app_name")
-        ),
-        ToolAbility.CLIPBOARD to tool(
-            "read_clipboard",
-            "Read the current clipboard text (e.g. when the user says 'translate this' or 'what does this say' with content copied).",
-            "_" to "No parameters needed"
-        ),
-        ToolAbility.CLIPBOARD to tool(
-            "add_to_clipboard",
-            "Copy text to the clipboard so the user can paste it anywhere.",
-            "text" to "The exact text to copy",
-            required = listOf("text")
-        ),
-        ToolAbility.SHARE to tool(
-            "share_text",
-            "Open the Android share sheet with the given text so the user can send it to any app (WhatsApp, Telegram, email...).",
-            "text" to "The text to share",
-            required = listOf("text")
-        ),
         ToolAbility.LOCATION to tool(
             "get_location",
             "Get the user's approximate current location (latitude/longitude, ~city block accuracy). Use it for local questions: transit (bus/metro stops and schedules), nearby places, weather. Coordinates are approximate and stay private.",
             "_" to "No parameters needed"
-        ),
-        ToolAbility.MAP to tool(
-            "open_map",
-            "Open the map on the user's phone. Give EITHER a place name (to search for it) OR a latitude/longitude pair (to show a precise point). When the user just says 'open the map', use a place name or the current location from get_location.",
-            "place" to "Place name to search for, e.g. 'padaria perto de casa'. Leave empty when giving coordinates.",
-            extraProps = mapOf(
-                "latitude" to ("number" to "Latitude of the point (only with longitude)"),
-                "longitude" to ("number" to "Longitude of the point (only with latitude)"),
-                "label" to ("string" to "Short place label shown on the map pin")
-            )
         ),
         ToolAbility.FILES to tool(
             "write_file",
@@ -274,7 +241,7 @@ object LlmClient {
                 "date" to ("string" to "The date for a ONE-TIME task, e.g. '2026-11-22'. Leave empty for daily/weekly."),
                 "repeat" to ("string" to "once | daily | weekly (default: once when a date is given, daily otherwise)"),
                 "days" to ("array" to "The days of the week for a weekly task: mon,tue,wed,thu,fri,sat,sun"),
-                "tools" to ("array" to "The tools that task may use: web_search, alarm, timer, calendar, open_app, clipboard, share, location, map, files, messaging, open_url. Only the ones the user has enabled are accepted."),
+                "tools" to ("array" to "The tools that task may use: web_search, alarm, timer, calendar, location, files, open_url. Only the ones the user has enabled are accepted."),
                 "persona" to ("string" to "Optional name of the persona (the assistant profile) to use for the task"),
                 "context" to ("string" to "Optional instructions the model reads BEFORE the task (e.g. to tell it the answer is automatic and will be read aloud)."),
                 "speak" to ("boolean" to "True to read the answer out loud when the task runs")
@@ -295,16 +262,6 @@ object LlmClient {
                 "title" to ("string" to "Optional title of the task to cancel")
             )
         ),
-        ToolAbility.MESSAGING to tool(
-            "send_message",
-            "Send a message to a contact of the user's agenda (WhatsApp, Telegram, SMS — whichever messaging app is installed). The contact is chosen by NAME from the user's contacts, and the message opens ready to send — the user confirms it before it goes.",
-            "contact" to "The contact's name as the user said it (partial name is fine)",
-            required = listOf("contact"),
-            extraProps = mapOf(
-                "message" to ("string" to "The message text to send"),
-                "app" to ("string" to "Optional messaging app to prefer: 'whatsapp', 'telegram', 'sms' — omit to let the user pick")
-            )
-        ),
     )
 
     /**
@@ -318,19 +275,13 @@ object LlmClient {
         "set_alarm" to "Set an alarm on the phone.",
         "set_timer" to "Start a countdown timer on the phone.",
         "add_calendar_event" to "Open a pre-filled calendar event for the user to review.",
-        "open_app" to "Open an app on the phone by name.",
-        "read_clipboard" to "Read the text in the clipboard.",
-        "add_to_clipboard" to "Copy text to the clipboard.",
-        "share_text" to "Share text with another app.",
         "get_location" to "Get the user's current location.",
-        "open_map" to "Open a place or a search in a map app.",
         "write_file" to "Write a text file in the app's workspace.",
         "read_file" to "Read a text file from the workspace.",
         "list_files" to "List the files in a workspace folder.",
         "create_folder" to "Create a folder in the workspace.",
         "delete_file" to "Delete a file from the workspace.",
         "delete_folder" to "Delete a folder from the workspace.",
-        "send_message" to "Send a message to a contact (the user confirms before it goes).",
         "open_url" to "Open a web page in the browser.",
         "web_search" to "Search the web for current information.",
         "save_memory" to "Save a lasting memory about the user.",
@@ -733,7 +684,7 @@ object LlmClient {
                         // Some cloud models (Ollama Cloud, Groq) emit tool calls
                         // as TEXT in the legacy format on the follow-up round
                         // (tools are not re-declared there):
-                        //   <function=open_app><parameter=app_name>...</parameter></function>
+                        //   <function=set_alarm><parameter=label>...</parameter></function>
                         // Buffer it while the pattern is open; emit a REAL
                         // ToolCall when it closes instead of leaking the syntax
                         // into the chat bubble (user report).
@@ -822,7 +773,7 @@ object LlmClient {
     /**
      * Parse the legacy TEXT tool-call format emitted by some models even on
      * cloud providers (Ollama Cloud, Groq — user report):
-     *   <function=open_app><parameter=app_name>WhatsApp</parameter></function>
+     *   <function=set_alarm><parameter=label>Bom dia</parameter></function>
      * Returns null when malformed.
      */
     private fun parseLegacyToolCall(text: String): StreamEvent? {

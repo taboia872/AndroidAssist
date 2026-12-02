@@ -44,19 +44,13 @@ object DeviceTools {
                 "set_alarm" -> setAlarm(context, args)
                 "set_timer" -> setTimer(context, args)
                 "add_calendar_event" -> addCalendarEvent(context, args)
-                "open_app" -> openApp(context, args)
-                "read_clipboard" -> readClipboard(context)
-                "add_to_clipboard" -> copyToClipboard(context, args)
-                "share_text" -> shareText(context, args)
                 "get_location" -> getLocation(context)
-                "open_map" -> openMap(context, args)
                 "write_file" -> writeFile(context, args)
                 "read_file" -> readFile(context, args)
                 "list_files" -> listFiles(context, args)
                 "create_folder" -> createFolder(context, args)
                 "delete_file" -> deleteFile(context, args)
                 "delete_folder" -> deleteFolder(context, args)
-                "send_message" -> sendMessage(context, args)
                 "open_url" -> openUrl(context, args)
                 "schedule_task" -> scheduleTask(context, args)
                 "list_tasks" -> listTasks(context, args)
@@ -297,147 +291,6 @@ object DeviceTools {
         }
     }
 
-    // ------------------------------------------------------------- open app
-
-    private fun openApp(context: Context, args: org.json.JSONObject): Result {
-        // Accept the common key variants: some models send "app" or "name".
-        val wanted = args.optString("app_name", "")
-            .ifBlank { args.optString("app", args.optString("name", "")) }
-            .trim()
-            // Some providers stringify a null argument as the literal "null".
-            .takeUnless { it.isBlank() || it == "null" } ?: ""
-        if (wanted.isBlank()) {
-            return Result(false, "\ud83d\udcf1 ?", "Which app? Provide app_name.", "app")
-        }
-        val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = pm.queryIntentActivities(mainIntent, 0)
-        // Normalize the wanted name the SAME way as the labels: lower case
-        // and WITHOUT accents ("musica" must match "Música").
-        val w = normalizeName(wanted)
-
-        // User-curated whitelist (Tools tab): when not empty, ONLY those
-        // packages may be opened by the model.
-        val allowed = AppSettings.allowedAppList()
-        // best match: exact label > label starts with > word starts with >
-        // label contains > package contains
-        var best: android.content.pm.ResolveInfo? = null
-        var bestScore = -1
-        for (ri in apps) {
-            val label = try { ri.loadLabel(pm).toString() } catch (e: Exception) { "" }
-            val pkg = ri.activityInfo.packageName
-            val l = normalizeName(label)
-            val p = pkg.lowercase(Locale.ROOT)
-            val score = when {
-                l == w -> 100
-                l.startsWith(w) -> 85
-                // word-boundary match: "spot" matches "Spotify", "map"
-                // matches "Google Maps" — but "ap" does NOT match "Maps".
-                TextNormalize.wordStartsWith(l, w) -> 70
-                l.contains(w) -> 55
-                p.contains(w) -> 40
-                else -> -1
-            }
-            if (score > bestScore) { bestScore = score; best = ri }
-        }
-        if (best == null || bestScore < 0) {
-            // Listing a few candidates helps the model retry with the right
-            // name instead of giving up ("no app matches X").
-            val sample = apps.mapNotNull { ri ->
-                try { ri.loadLabel(pm).toString() } catch (e: Exception) { null }
-            }.filter { it.isNotBlank() }.distinct().take(8).joinToString(", ")
-            return Result(false, "\ud83d\udcf1 ? '$wanted'",
-                "No installed app matches '$wanted'." +
-                    if (sample.isNotBlank())
-                        " Apps available: $sample. Retry with one of these names."
-                    else
-                        " No launcher app could be listed at all (package " +
-                            "visibility blocked the query).", "app")
-        }
-        if (allowed.isNotEmpty() && !allowed.contains(best!!.activityInfo.packageName)) {
-            return Result(false, "\ud83d\udcf1 '$wanted' bloqueado",
-                "The app '${best!!.loadLabel(pm)}' is not in the user's allowed-apps " +
-                    "list (Settings > Tools). Tell the user to add it there if they want " +
-                    "the assistant to open it.", "app")
-        }
-        val label = best!!.loadLabel(pm).toString()
-        val launch = pm.getLaunchIntentForPackage(best!!.activityInfo.packageName)
-            ?: return Result(false, "\ud83d\udcf1 ?", "Cannot launch $label.", "app")
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(launch)
-        return Result(
-            true, "\ud83d\udcf1 $label",
-            "Opened the app '$label' (${best!!.activityInfo.packageName}).", "app"
-        )
-    }
-
-    /**
-     * Lower case + strip accents, so "musica" matches "Música" and
-     * "map" matches "Google Maps".
-     */
-    private fun normalizeName(s: String): String {
-        val nfd = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-        return nfd.replace("\\p{InCombiningDiacriticalMarks}+".toRegex(), "")
-            .lowercase(Locale.ROOT)
-            .trim()
-    }
-
-    /**
-     * True when [needle] starts a WORD of [haystack] ("spot" matches
-     * "Spotify"; "ap" does NOT match "Maps").
-     */
-
-
-    // ------------------------------------------------------------- clipboard
-
-    private fun readClipboard(context: Context): Result {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        val clip = cm.primaryClip
-        val text = if (clip != null && clip.itemCount > 0)
-            clip.getItemAt(0)?.coerceToText(context)?.toString() else null
-        return if (text.isNullOrBlank()) {
-            Result(true, "\ud83d\udccb vazio",
-                "The clipboard is empty or not accessible.", "clipboard")
-        } else {
-            Result(true, "\ud83d\udccb ${text.length} chars",
-                "Clipboard content:\n\n" + text.take(4000), "clipboard")
-        }
-    }
-
-    private fun copyToClipboard(context: Context, args: org.json.JSONObject): Result {
-        val text = args.optString("text", "")
-        if (text.isBlank()) {
-            return Result(false, "\ud83d\udccb ?", "Nothing to copy — provide text.", "clipboard")
-        }
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("AndroidAssist", text))
-        return Result(true, "\ud83d\udccb copiado",
-            "Copied to the clipboard (${text.length} characters).", "clipboard")
-    }
-
-    // ------------------------------------------------------------- share
-
-    private fun shareText(context: Context, args: org.json.JSONObject): Result {
-        val text = args.optString("text", "")
-        if (text.isBlank()) {
-            return Result(false, "\ud83d\udd17 ?", "Nothing to share — provide text.", "share")
-        }
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
-        }
-        val chooser = Intent.createChooser(send, null).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return try {
-            context.startActivity(chooser)
-            Result(true, "\ud83d\udd17 compartilhar",
-                "The system share sheet is open with the text — the user picks the target app.", "share")
-        } catch (e: Exception) {
-            Result(false, "\ud83d\udd17 ?", "Could not open the share sheet: ${e.message}.", "share")
-        }
-    }
-
     // ------------------------------------------------------------- location
 
     /**
@@ -569,76 +422,6 @@ object DeviceTools {
         }
 
         return Result(true, header, detail, "location")
-    }
-
-    /** Open a point in the user's map app (geo: URI — Organic Maps, OsmAnd...). */
-    private fun openMap(context: Context, args: org.json.JSONObject): Result {
-        val lat = args.optDouble("latitude", Double.NaN)
-        val lon = args.optDouble("longitude", Double.NaN)
-        val label = args.optString("label", "")
-        // A PLACE NAME instead of coordinates: "open the map" with no
-        // coordinates is a normal request, and refusing it made the tool
-        // look broken. geo:0,0?q=<place> opens the map app's search.
-        val place = args.optString("place", args.optString("query", ""))
-            .trim()
-            // Some providers stringify a null argument as the literal "null".
-            .takeUnless { it.isBlank() || it == "null" } ?: ""
-        if (lat.isNaN() || lon.isNaN()) {
-            if (place.isBlank()) {
-                return Result(
-                    false, "\ud83d\udccd ?",
-                    "Provide latitude and longitude, OR a place name to search for.",
-                    "location"
-                )
-            }
-            val search = android.net.Uri.parse(
-                "geo:0,0?q=" + java.net.URLEncoder.encode(place, "UTF-8")
-            )
-            val searchIntent = Intent(Intent.ACTION_VIEW, search).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            return try {
-                context.startActivity(Intent.createChooser(searchIntent, null).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-                Result(
-                    true, "\ud83d\udccd $place",
-                    "Opened the map app searching for '$place'. " +
-                        "The user picks the map app in the chooser.",
-                    "location"
-                )
-            } catch (e: Exception) {
-                Result(
-                    false, "\ud83d\udccd ?",
-                    "No map app handles geo: URIs: ${e.message}. " +
-                        "Suggest installing Organic Maps or OsmAnd.",
-                    "location"
-                )
-            }
-        }
-        // geo:lat,lon?z=17&q=lat,lon(label) — works on Organic Maps,
-        // woheller69 maps and OsmAnd; a chooser appears when several are
-        // installed. NO Google Maps dependency.
-        val uri = android.net.Uri.parse(
-            "geo:$lat,$lon?z=17&q=$lat,$lon(${java.net.URLEncoder.encode(label.ifBlank { "Ponto" }, "UTF-8")})"
-        )
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return try {
-            context.startActivity(Intent.createChooser(intent, null).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
-            Result(
-                true, "\ud83d\udccd ${label.ifBlank { "mapa" }}",
-                "Map opened at $lat,$lon" + if (label.isBlank()) "." else " ('$label') — " +
-                    "the user picks the map app in the chooser.",
-                "location"
-            )
-        } catch (e: Exception) {
-            Result(false, "\ud83d\udccd ?", "No map app handles geo: URIs: ${e.message}. " +
-                "Suggest installing Organic Maps or OsmAnd.", "location")
-        }
     }
 
     // ------------------------------------------------------------- files
@@ -873,88 +656,6 @@ object DeviceTools {
         }
     }
 
-    // ---------------------------------------------------------- messaging
-
-    /**
-     * Open a messaging app with the message ready to send.
-     *
-     * The contact is resolved from the agenda by name; the messaging app is
-     * opened with the text PRE-FILLED and the user still taps "send" —
-     * no app may send in the user's name without that confirmation.
-     */
-    private fun sendMessage(context: Context, args: org.json.JSONObject): Result {
-        val contact = args.optString("contact", "").trim()
-        if (contact.isBlank()) {
-            return Result(
-                false, "\ud83d\udce4 ?",
-                "Tell the user which contact the message is for.",
-                "share"
-            )
-        }
-        val message = args.optString("message", "")
-        val preferred = args.optString("app", "").lowercase(Locale.ROOT)
-
-        val hits = Contacts.search(context, contact)
-        if (hits.isEmpty()) {
-            return Result(
-                false, "\ud83d\udce4 ?",
-                "No contact matching '$contact' was found in the agenda. " +
-                    "Ask the user for the exact name, or list what the tool found.",
-                "share"
-            )
-        }
-        val hit = hits.first()
-        val number = Contacts.toDialFormat(hit.phone)
-
-        // Package per preferred app; empty = let the system choose.
-        val packages = when (preferred) {
-            "whatsapp" -> listOf("com.whatsapp", "com.whatsapp.w4b")
-            "telegram" -> listOf("org.telegram.messenger")
-            "sms", "mms" -> listOf("com.google.android.apps.messaging")
-            else -> emptyList()
-        }
-        // Only pin the package when it is actually INSTALLED: a chooser
-        // with a missing target has nothing to show and the intent fails
-        // with no feedback.
-        val installed = packages.firstOrNull { pkg ->
-            try {
-                context.packageManager.getPackageInfo(pkg, 0)
-                true
-            } catch (e: Exception) {
-                false
-            }
-        }
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, message)
-            putExtra("sms_body", message)
-            putExtra("android.intent.extra.TEXT", message)
-            if (installed != null) setPackage(installed)
-        }
-        val chooser = Intent.createChooser(send, null).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return try {
-            context.startActivity(chooser)
-            val who = if (hits.size > 1)
-                "${hit.name} (${hits.size} contacts matched — the user should check the one opened)"
-            else hit.name
-            Result(
-                true, "\ud83d\udce4 $who",
-                "The messaging app is open with the message to '$who' " +
-                    "(number $number) ready to send. The user confirms and sends it. " +
-                    "Do NOT claim the message was already sent.",
-                "share"
-            )
-        } catch (e: Exception) {
-            Result(
-                false, "\ud83d\udce4 ?",
-                "Could not open a messaging app: ${e.message}. " +
-                    "Suggest installing WhatsApp, Telegram or using SMS.",
-                "share"
-            )
-        }
-    }
     // ------------------------------------------------------- scheduled tasks
 
     /**

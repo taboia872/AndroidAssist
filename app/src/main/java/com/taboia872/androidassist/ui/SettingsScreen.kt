@@ -38,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
@@ -47,8 +46,6 @@ import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContactPage
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Face
@@ -60,13 +57,11 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SmartToy
@@ -74,7 +69,6 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
@@ -207,18 +201,6 @@ internal val abilityGroups: List<Pair<String, List<AbilityRow>>> = listOf(
     ),
     Strings.abilityGroupApps to listOf(
         AbilityRow(
-            ToolAbility.OPEN_APP, Icons.Default.Apps,
-            Strings.abilityOpenApp, Strings.abilityOpenAppDesc
-        ),
-        AbilityRow(
-            ToolAbility.CLIPBOARD, Icons.Default.ContentCopy,
-            Strings.abilityClipboard, Strings.abilityClipboardDesc
-        ),
-        AbilityRow(
-            ToolAbility.SHARE, Icons.Default.Share,
-            Strings.abilityShare, Strings.abilityShareDesc
-        ),
-        AbilityRow(
             ToolAbility.OPEN_URL, Icons.Default.Link,
             Strings.abilityOpenUrl, Strings.abilityOpenUrlDesc
         )
@@ -227,10 +209,6 @@ internal val abilityGroups: List<Pair<String, List<AbilityRow>>> = listOf(
         AbilityRow(
             ToolAbility.LOCATION, Icons.Default.LocationOn,
             Strings.abilityLocation, Strings.abilityLocationDesc
-        ),
-        AbilityRow(
-            ToolAbility.MAP, Icons.Default.Map,
-            Strings.abilityMap, Strings.abilityMapDesc
         )
     ),
     Strings.abilityGroupTasks to listOf(
@@ -243,10 +221,6 @@ internal val abilityGroups: List<Pair<String, List<AbilityRow>>> = listOf(
         AbilityRow(
             ToolAbility.FILES, Icons.Default.Folder,
             Strings.abilityFiles, Strings.abilityFilesDesc
-        ),
-        AbilityRow(
-            ToolAbility.MESSAGING, Icons.Default.Message,
-            Strings.abilityMessaging, Strings.abilityMessagingDesc
         )
     )
 )
@@ -324,7 +298,6 @@ fun SettingsScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
     var showAccentDialog by remember { mutableStateOf(false) }
     var showCalendarDialog by remember { mutableStateOf(false) }
-    var showAppWhitelistDialog by remember { mutableStateOf(false) }
     var showMemoriesDialog by remember { mutableStateOf(false) }
 
     // ---- Backup (fractional): pending kind drives the SAF launcher result ----
@@ -383,12 +356,6 @@ fun SettingsScreen(
             }
         }
     }
-    val contactsPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        AppSettings.update { it.copy(contactsPermissionGranted = granted) }
-    }
-
     var showCalendarModeDialog by remember { mutableStateOf(false) }
     var calendarPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -891,33 +858,6 @@ fun SettingsScreen(
                                 }
                             )
                         }
-                        val contactsGranted =
-                            context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) ==
-                                android.content.pm.PackageManager.PERMISSION_GRANTED
-                        SettingsItem(
-                            icon = Icons.Default.ContactPage,
-                            title = Strings.t(Strings.contactsPermissionLabel),
-                            subtitle = if (contactsGranted)
-                                Strings.t(Strings.contactsPermissionGranted)
-                            else Strings.t(Strings.contactsPermissionDenied),
-                            onClick = {
-                                if (contactsGranted) {
-                                    // Let the user revoke it from the system.
-                                    val intent = Intent(
-                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        android.net.Uri.parse("package:${context.packageName}")
-                                    )
-                                    try {
-                                        context.startActivity(intent)
-                                    } catch (e: Exception) {
-                                    }
-                                } else {
-                                    contactsPermissionLauncher.launch(
-                                        android.Manifest.permission.READ_CONTACTS
-                                    )
-                                }
-                            }
-                        )
                     }
 
                     // ---- 4. AGENDA (calendar specifics) -------------------
@@ -954,18 +894,6 @@ fun SettingsScreen(
                                 }
                             )
                         }
-                        SettingsItem(
-                            icon = Icons.Default.Apps,
-                            title = Strings.t(Strings.allowedAppsLabel),
-                            subtitle = cfg.allowedApps.let {
-                                try {
-                                    val arr = org.json.JSONArray(it)
-                                    if (arr.length() == 0) Strings.t(Strings.allowedAppsAll)
-                                    else "${arr.length()} " + Strings.t(Strings.allowedAppsCount)
-                                } catch (e: Exception) { Strings.t(Strings.allowedAppsAll) }
-                            },
-                            onClick = { showAppWhitelistDialog = true }
-                        )
                     }
 
                     // ---- 4. MEMORIES --------------------------------------
@@ -1450,12 +1378,6 @@ fun SettingsScreen(
 
     if (showMemoriesDialog) {
         MemoriesDialog(onDismiss = { showMemoriesDialog = false })
-    }
-
-    if (showAppWhitelistDialog) {
-        AppWhitelistDialog(
-            onDismiss = { showAppWhitelistDialog = false }
-        )
     }
 
     if (showCalendarDialog) {
@@ -3933,106 +3855,6 @@ private fun CalendarModeDialog(
             TextButton(onClick = onDismiss) { Text(Strings.t(Strings.cancel)) }
         }
     )
-}
-
-/**
- * open_app whitelist: every launchable app with a star switch. Unstarred-
- * empty list = allow ALL (default); starring any app switches to allow-list
- * mode where only starred apps can be opened by the model.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AppWhitelistDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var allowed by remember { mutableStateOf(AppSettings.allowedAppList()) }
-    var query by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        val pm = context.packageManager
-        val mainIntent = android.content.Intent(android.content.Intent.ACTION_MAIN)
-            .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
-        val list = pm.queryIntentActivities(mainIntent, 0)
-            .mapNotNull { ri ->
-                try {
-                    (ri.activityInfo.packageName to ri.loadLabel(pm).toString())
-                } catch (e: Exception) { null }
-            }
-            .distinctBy { it.first }
-            .sortedBy { it.second.lowercase() }
-        apps = list
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.85f),
-            shape = RoundedCornerShape(28.dp),
-            tonalElevation = 6.dp
-        ) {
-            Column {
-                TopAppBar(
-                    title = { Text(Strings.t(Strings.allowedAppsLabel)) },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, Strings.t(Strings.close))
-                        }
-                    }
-                )
-                Text(
-                    Strings.t(Strings.allowedAppsHint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    placeholder = { Text(Strings.t(Strings.filterByName)) },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp)
-                )
-                val q = query.trim().lowercase()
-                val visible = if (q.isEmpty()) apps
-                else apps.filter { it.second.lowercase().contains(q) || it.first.lowercase().contains(q) }
-                LazyColumn(modifier = Modifier.weight(1f)) {
-                    items(visible) { (pkg, label) ->
-                        ListItem(
-                            headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(pkg, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            trailingContent = {
-                                IconButton(onClick = {
-                                    AppSettings.toggleAllowedApp(pkg)
-                                    allowed = AppSettings.allowedAppList()
-                                }, modifier = Modifier.size(32.dp)) {
-                                    Icon(
-                                        if (allowed.contains(pkg)) Icons.Default.Star else Icons.Default.StarBorder,
-                                        if (allowed.contains(pkg)) Strings.t(Strings.favorite)
-                                        else Strings.t(Strings.unfavorite),
-                                        tint = if (allowed.contains(pkg)) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            },
-                            modifier = Modifier.clickable {
-                                AppSettings.toggleAllowedApp(pkg)
-                                allowed = AppSettings.allowedAppList()
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 /**

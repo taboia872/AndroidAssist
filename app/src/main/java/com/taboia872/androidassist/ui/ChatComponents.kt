@@ -24,9 +24,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Psychology
@@ -303,9 +300,6 @@ fun ToolBlock(text: String, detail: String = "") {
         text.startsWith("\u23f0") -> Icons.Default.Alarm
         text.startsWith("\u23f1") -> Icons.Default.Timer
         text.startsWith("\ud83d\udcc5") -> Icons.Default.Event
-        text.startsWith("\ud83d\udcf1") -> Icons.Default.Apps
-        text.startsWith("\ud83d\udccb") -> Icons.Default.ContentPaste
-        text.startsWith("\ud83d\udd17") -> Icons.Default.Share
         text.startsWith("\ud83c\udf10") -> Icons.Default.Public
         text.startsWith("\ud83d\udccd") -> Icons.Default.Place
         text.startsWith("\ud83d\uddd3") -> Icons.Default.Schedule
@@ -335,8 +329,6 @@ fun ToolBlock(text: String, detail: String = "") {
                 Text(
                     text.removePrefix("\ud83d\udd0d").removePrefix("\u23f0")
                         .removePrefix("\u23f1").removePrefix("\ud83d\udcc5")
-                        .removePrefix("\ud83d\udcf1").removePrefix("\ud83d\udccb")
-                        .removePrefix("\ud83d\udd17")
                         .removePrefix("\ud83d\udccd"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,

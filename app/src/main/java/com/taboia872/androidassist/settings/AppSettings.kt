@@ -130,11 +130,6 @@ data class AppConfig(
     /** Target calendar id (CalendarContract) for direct saves; 0 = none picked */
     val defaultCalendarId: Long = 0,
     /**
-     * open_app whitelist: JSON array of package names the model may open.
-     * EMPTY = allow any installed app (default, current behavior).
-     */
-    val allowedApps: String = "[]",
-    /**
      * No-think mode: suppress reasoning for faster answers. Sends
      * chat_template_kwargs {enable_thinking:false} (llama-server) plus a
      * directive in the system prompt. For small/local models.
@@ -163,11 +158,6 @@ data class AppConfig(
      * valid across restarts.
      */
     val workspaceFolderUri: String = "",
-    /**
-     * The contacts permission was GRANTED (the user may revoke it in the
-     * system settings at any time — this only records our last state).
-     */
-    val contactsPermissionGranted: Boolean = false,
     /**
      * Show the REPLY CONTENT in the background notification? Off by
      * default (lock screen privacy): the notification only says "the
@@ -325,12 +315,10 @@ object AppSettings {
     private const val K_VOICE_SILENCE_MS = "voice_silence_ms"
     private const val K_CALENDAR_MODE = "calendar_mode"
     private const val K_DEFAULT_CALENDAR = "default_calendar_id"
-    private const val K_ALLOWED_APPS = "allowed_apps"
     private const val K_ACCENT_COLOR = "accent_color"
     private const val K_FISH_FAVORITES = "fish_favorites"
     private const val K_CUSTOM_ENDPOINTS = "custom_endpoints"
     private const val K_WORKSPACE_FOLDER = "workspace_folder_uri"
-    private const val K_CONTACTS_PERMISSION = "contacts_permission_granted"
     private const val K_SHOW_REPLY_IN_NOTIFICATION = "show_reply_in_notification"
     private const val K_LAST_CLOUD_MODEL = "last_cloud_model"
     private const val K_PERSONAS = "personas_json"
@@ -456,12 +444,10 @@ object AppSettings {
             voiceSilenceMs = p.getInt(K_VOICE_SILENCE_MS, 1500),
             calendarMode = p.getString(K_CALENDAR_MODE, "direct") ?: "direct",
             defaultCalendarId = p.getLong(K_DEFAULT_CALENDAR, 0),
-            allowedApps = p.getString(K_ALLOWED_APPS, "[]") ?: "[]",
             accentColor = p.getString(K_ACCENT_COLOR, "") ?: "",
             fishFavorites = p.getString(K_FISH_FAVORITES, "[]") ?: "[]",
             customEndpoints = p.getString(K_CUSTOM_ENDPOINTS, "[]") ?: "[]",
             workspaceFolderUri = p.getString(K_WORKSPACE_FOLDER, "") ?: "",
-            contactsPermissionGranted = p.getBoolean(K_CONTACTS_PERMISSION, false),
             showReplyInNotification = p.getBoolean(K_SHOW_REPLY_IN_NOTIFICATION, false),
             lastCloudModel = p.getString(K_LAST_CLOUD_MODEL, "") ?: "",
         )
@@ -507,12 +493,10 @@ object AppSettings {
             .putInt(K_VOICE_SILENCE_MS, next.voiceSilenceMs)
             .putString(K_CALENDAR_MODE, next.calendarMode)
             .putLong(K_DEFAULT_CALENDAR, next.defaultCalendarId)
-            .putString(K_ALLOWED_APPS, next.allowedApps)
             .putString(K_ACCENT_COLOR, next.accentColor)
             .putString(K_FISH_FAVORITES, next.fishFavorites)
             .putString(K_CUSTOM_ENDPOINTS, next.customEndpoints)
             .putString(K_WORKSPACE_FOLDER, next.workspaceFolderUri)
-            .putBoolean(K_CONTACTS_PERMISSION, next.contactsPermissionGranted)
             .putBoolean(K_SHOW_REPLY_IN_NOTIFICATION, next.showReplyInNotification)
             .putString(K_LAST_CLOUD_MODEL, next.lastCloudModel)
             .apply()
@@ -802,21 +786,6 @@ object AppSettings {
     }
 
     // ------------------------------------------------------ app whitelist
-
-    /** Allowed packages for open_app; empty = all apps allowed. */
-    fun allowedAppList(): List<String> = try {
-        val arr = org.json.JSONArray(_config.value.allowedApps)
-        (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
-    } catch (e: Exception) { emptyList() }
-
-    fun toggleAllowedApp(pkg: String) {
-        val cur = allowedAppList().toMutableList()
-        val i = cur.indexOf(pkg)
-        if (i >= 0) cur.removeAt(i) else cur.add(pkg)
-        val arr = org.json.JSONArray()
-        cur.forEach { arr.put(it) }
-        update { it.copy(allowedApps = arr.toString()) }
-    }
 
     // ------------------------------------------------- device abilities
 
