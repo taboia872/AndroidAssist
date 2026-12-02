@@ -4,7 +4,7 @@ Estratégia e backlog de funcionalidades. **Este arquivo é a fonte da verdade d
 que está planejado** — se um chat encher, retome lendo este arquivo + a skill
 `androidassist-app` (regras, armadilhas, fluxo de build).
 
-Última atualização: 2026-12-02 (ferramentas remotas removidas, tarefas intra-dia com janela de horário, memórias com 3 tipos).
+Última atualização: 2026-12-02 (ferramentas remotas removidas, tarefas intra-dia com janela de horário, memórias com 3 tipos, pesquisa de pró-atividade em `docs/PROACTIVITY.md`).
 
 ---
 
@@ -17,10 +17,13 @@ Já existe e funciona:
   Local (llama.cpp), DuckProxy, Obscurify (proxy local grátis + API oficial) e
   endpoints custom.
 - Botão "+" no chat: anexar foto, anexar documento, busca web por conversa e as
-  ferramentas do celular por conversa (as ferramentas globais ficam sempre
-  habilitadas; o chat só desmarca).
-- Inspetor de prompt (Configurações › Sistema › Avançado): o system prompt, o
+  ferramentas do celular — o que você desmarca **continua desmarcado nos
+  próximos chats** (a escolha fica salva em `AppSettings.disabledAbilities`).
+- Inspetor de prompt (Configurações › Sistema, no topo): o system prompt, o
   JSON das tools, o ponto onde entra a mensagem e o tamanho exato.
+- Tarefas agendadas (Configurações › Sistema, no topo): uma vez/diário/semanal
+  **ou a cada N minutos dentro do dia**, com janela de horário (fora dela a
+  tarefa não dispara), persona, pre-prompt, ferramentas liberadas e fala.
 - Modo "prompt enxuto" (descrições de uma linha) e memórias em dois
   interruptores (ler x guardar).
 - Preset "Local (llama.cpp)" e a entrada do DuckProxy no seletor de provider.
