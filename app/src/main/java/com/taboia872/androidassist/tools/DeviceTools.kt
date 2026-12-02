@@ -820,8 +820,11 @@ object DeviceTools {
                 java.text.SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
                     .format(java.util.Date(next))
             } else "-"
-            "${t.id} | ${t.title} | ${t.scheduleLabel()} ${t.timeLabel()} | next: $whenText | " +
-                (if (t.repeatMode == ScheduledTask.REPEAT_INTERVAL) "window: ${t.windowLabel()} | " else "") + +
+            "${t.id} | ${t.title} | ${t.scheduleLabel()} " +
+                (if (t.repeatMode == ScheduledTask.REPEAT_INTERVAL) t.windowLabel()
+                 else t.timeLabel()) +
+                " | next: $whenText | " +
+                (if (t.repeatMode == ScheduledTask.REPEAT_INTERVAL) "window: ${t.windowLabel()} | " else "") +
                 "enabled: ${t.enabled} | tools: ${if (t.allowedTools.isEmpty()) "none" else t.allowedTools.joinToString(",")}"
         }
         return Result(true, "\ud83d\uddd3 ${shown.size}", text, "calendar")
