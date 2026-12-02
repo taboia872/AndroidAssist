@@ -63,7 +63,7 @@ object MemoryStore {
                 if (id.isBlank() || text.isBlank()) continue
                 out.add(Memory(
                     id = id,
-                    kind = normalizeKind(o.optString("kind")),
+                    kind = Memory.normalizeKind(o.optString("kind")),
                     text = text,
                     source = o.optString("source", "model"),
                     created = o.optLong("created", 0L)
@@ -106,7 +106,7 @@ object MemoryStore {
     fun add(context: Context, kind: String, text: String, source: String = "model"): Memory {
         val list = all(context)
         val clean = text.trim()
-        val realKind = normalizeKind(kind)
+        val realKind = Memory.normalizeKind(kind)
         val existing = list.firstOrNull { it.kind == realKind && it.text.equals(clean, ignoreCase = true) }
         if (existing != null) return existing
         val m = Memory(
