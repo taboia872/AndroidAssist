@@ -7,31 +7,39 @@ import java.io.File
 import java.util.UUID
 
 /**
- * One memory entry. Kinds:
+ * One memory entry. THREE kinds (the "skill" kind was REMOVED: the models
+ * never managed to create one and the preferences already cover what it
+ * was meant for):
  *  - "core":       standing INSTRUCTIONS the model must follow (rides the
  *                  system prompt every request, appended below the user's
  *                  fixed persona prompt — never replacing it)
  *  - "preference": short tastes/choices (also always in the prompt)
  *  - "fact":       world facts about the user (bus line, dentist name) —
  *                  retrievable via search_memories, not in the prompt
- *  - "skill":     reusable routine: steps in [text], trigger words in
- *                  [trigger], [schedule] reserved for the future 24h
- *                  autonomous executor (empty in v1)
  */
 data class Memory(
     val id: String,
-    val kind: String,          // core | preference | fact | skill
+    val kind: String,          // core | preference | fact
     val text: String,
-    val trigger: String = "",
-    val schedule: String = "",
-    val source: String = "model",  // model | user | routine
+    val source: String = "model",  // model | user
     val created: Long = System.currentTimeMillis()
-)
+) {
+    companion object {
+        /** The kinds the app accepts — anything else becomes a "fact". */
+        val KINDS = listOf("core", "preference", "fact")
+
+        /** Normalize the kind: unknown values (or the old "skill") = fact. */
+        fun normalizeKind(raw: String): String {
+            val k = raw.trim().lowercase()
+            return if (k in KINDS) k else "fact"
+        }
+    }
+}
 
 /**
  * Persistent memories: one JSON file in filesDir, same family as ChatStore.
  * The chat's system prompt gains a dynamic block (core + preference) and
- * the model retrieves facts/skills on demand via the search_memories tool.
+ * the model retrieves facts on demand via the search_memories tool.
  */
 object MemoryStore {
 
@@ -55,10 +63,8 @@ object MemoryStore {
                 if (id.isBlank() || text.isBlank()) continue
                 out.add(Memory(
                     id = id,
-                    kind = o.optString("kind").ifBlank { "fact" },
+                    kind = normalizeKind(o.optString("kind")),
                     text = text,
-                    trigger = o.optString("trigger", ""),
-                    schedule = o.optString("schedule", ""),
                     source = o.optString("source", "model"),
                     created = o.optLong("created", 0L)
                 ))
@@ -81,8 +87,6 @@ object MemoryStore {
                 put("id", m.id)
                 put("kind", m.kind)
                 put("text", m.text)
-                put("trigger", m.trigger)
-                put("schedule", m.schedule)
                 put("source", m.source)
                 put("created", m.created)
             })
@@ -92,15 +96,22 @@ object MemoryStore {
 
     // ---------------------------------------------------------------- CRUD
 
-    /** Create a memory; dedupes identical (kind+text). Returns the memory. */
+    /**
+     * Create a memory; dedupes identical (kind+text). Returns the memory.
+     *
+     * The kind is NORMALIZED here: an unknown kind (or the removed
+     * "skill") becomes a "fact" — a memory the model saves can never end
+     * up in an invisible kind (it would be stored but never read).
+     */
     fun add(context: Context, kind: String, text: String, source: String = "model"): Memory {
         val list = all(context)
         val clean = text.trim()
-        val existing = list.firstOrNull { it.kind == kind && it.text.equals(clean, ignoreCase = true) }
+        val realKind = normalizeKind(kind)
+        val existing = list.firstOrNull { it.kind == realKind && it.text.equals(clean, ignoreCase = true) }
         if (existing != null) return existing
         val m = Memory(
             id = UUID.randomUUID().toString(),
-            kind = kind, text = clean, source = source
+            kind = realKind, text = clean, source = source
         )
         list.add(m)
         save(context, list)
@@ -139,13 +150,13 @@ object MemoryStore {
 
     /**
      * Naive keyword search (offline, private — no embeddings): scores by
-     * word overlap between query and text+trigger. Top [limit] results.
+     * word overlap between query and text. Top [limit] results.
      */
     fun search(context: Context, query: String, limit: Int = 5): List<Memory> {
         val q = query.trim().lowercase().split(Regex("\\W+")).filter { it.length > 2 }
         if (q.isEmpty()) return all(context).sortedBy { it.created }.take(limit)
         return all(context).map { m ->
-            val hay = (m.text + " " + m.trigger).lowercase()
+            val hay = m.text.lowercase()
             val score = q.count { hay.contains(it) }
             m to score
         }.filter { it.second > 0 }
@@ -158,7 +169,7 @@ object MemoryStore {
 
     /**
      * The dynamic memory block for the system prompt: CORE (instructions)
-     * and PREFERENCES always ride along. FACTS/SKILLS stay retrievable.
+     * and PREFERENCES always ride along. FACTS stay retrievable.
      * Never touches the user's fixed persona prompt — appended below it.
      */
     fun promptBlock(context: Context, mentionSearchTool: Boolean = true): String {
@@ -179,13 +190,13 @@ object MemoryStore {
             }
             // Only tell the model to search its memories when (a) the
             // search tool is actually available and (b) there ARE
-            // hidden memories (the facts and the skills) to find.
-            val hidden = list.any { it.kind == "fact" || it.kind == "skill" }
+            // hidden memories (the facts) to find.
+            val hidden = list.any { it.kind == "fact" }
             if (mentionSearchTool && hidden) {
                 append(
-                    "You also have memories you cannot see right now (facts and " +
-                        "skills). When the question seems to involve personal " +
-                        "facts or a routine, call search_memories first.\n"
+                    "You also have memories you cannot see right now (facts). " +
+                        "When the question seems to involve personal facts, " +
+                        "call search_memories first.\n"
                 )
             }
         }

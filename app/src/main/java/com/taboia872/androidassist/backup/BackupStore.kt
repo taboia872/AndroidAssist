@@ -17,7 +17,7 @@ import java.io.File
  * merges/replaces per kind.
  *
  * File envelope: {format, kind, app, exported, data}
- *  - memories:  data = [ {id,kind,text,trigger,schedule,source,created} ]
+ *  - memories:  data = [ {id,kind,text,source,created} ]
  *  - keys:       data = {providerId, apiKeys:{slot:[keys]}, customEndpoints}
  *  - personas:   data = { activePersonaId, current:{persona fields},
  *                          personas:[{persona fields}] }
@@ -128,7 +128,6 @@ object BackupStore {
         MemoryStore.all(context).forEach { m ->
             arr.put(JSONObject().apply {
                 put("id", m.id); put("kind", m.kind); put("text", m.text)
-                put("trigger", m.trigger); put("schedule", m.schedule)
                 put("source", m.source); put("created", m.created)
             })
         }
@@ -212,10 +211,9 @@ object BackupStore {
             if (id.isBlank() || existing.contains(id)) continue
             toAdd.add(com.taboia872.androidassist.memory.Memory(
                 id = id,
-                kind = o.optString("kind", "fact"),
+                kind = com.taboia872.androidassist.memory.Memory
+                    .normalizeKind(o.optString("kind", "fact")),
                 text = o.optString("text", ""),
-                trigger = o.optString("trigger", ""),
-                schedule = o.optString("schedule", ""),
                 source = o.optString("source", "user"),
                 created = o.optLong("created", System.currentTimeMillis())
             ))
