@@ -239,12 +239,15 @@ object LlmClient {
                 "prompt" to ("string" to "What the assistant must do at that time (a full instruction, in the user's language)"),
                 "time" to ("string" to "The time of the day in 24h format, e.g. '17:00'"),
                 "date" to ("string" to "The date for a ONE-TIME task, e.g. '2026-11-22'. Leave empty for daily/weekly."),
-                "repeat" to ("string" to "once | daily | weekly (default: once when a date is given, daily otherwise)"),
+                "repeat" to ("string" to "once | daily | weekly | interval (default: once when a date is given, daily otherwise). 'interval' repeats every 'every_minutes' minutes inside the 'window_start'-'window_end' window (the task never fires outside it)."),
                 "days" to ("array" to "The days of the week for a weekly task: mon,tue,wed,thu,fri,sat,sun"),
                 "tools" to ("array" to "The tools that task may use: web_search, alarm, timer, calendar, location, files, open_url. Only the ones the user has enabled are accepted."),
                 "persona" to ("string" to "Optional name of the persona (the assistant profile) to use for the task"),
                 "context" to ("string" to "Optional instructions the model reads BEFORE the task (e.g. to tell it the answer is automatic and will be read aloud)."),
-                "speak" to ("boolean" to "True to read the answer out loud when the task runs")
+                "speak" to ("boolean" to "True to read the answer out loud when the task runs"),
+                "every_minutes" to ("integer" to "For repeat=interval: how often the task runs, in minutes (15..1440)"),
+                "window_start" to ("string" to "For repeat=interval: the time of day the task may start firing, e.g. '08:00'"),
+                "window_end" to ("string" to "For repeat=interval: the time of day the task stops firing, e.g. '22:00'")
             )
         ),
         ToolAbility.SCHEDULE to tool(

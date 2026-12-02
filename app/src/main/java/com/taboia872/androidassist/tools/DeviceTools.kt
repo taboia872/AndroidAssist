@@ -682,12 +682,24 @@ object DeviceTools {
         val date = args.optString("date", "").trim()
         val repeat = args.optString("repeat", "").trim().lowercase(Locale.ROOT)
         val mode = when {
+            repeat.startsWith("int") || repeat.startsWith("cad") ->
+                ScheduledTask.REPEAT_INTERVAL
             repeat.startsWith("dai") -> ScheduledTask.REPEAT_DAILY
             repeat.startsWith("wee") || repeat.startsWith("sem") -> ScheduledTask.REPEAT_WEEKLY
             repeat.startsWith("onc") || repeat.startsWith("uni") -> ScheduledTask.REPEAT_ONCE
             date.isNotBlank() -> ScheduledTask.REPEAT_ONCE
             else -> ScheduledTask.REPEAT_DAILY
         }
+        // The intra-day interval: every N minutes inside a window.
+        val everyMinutes = args.optInt("every_minutes", 0).takeIf { it > 0 } ?: 60
+        // The window: "window_start" wins, but the plain "time" (already
+        // required by the tool) is the window START when it is omitted.
+        val windowStart = parseWindowMinute(
+            args.optString("window_start", args.optString("windowStart", ""))
+        ) ?: parseWindowMinute(time) ?: (8 * 60)
+        val windowEnd = parseWindowMinute(
+            args.optString("window_end", args.optString("windowEnd", ""))
+        ) ?: (22 * 60)
         // The days of a weekly task ("mon,tue" or a JSON array).
         val dayMap = mapOf(
             "mon" to java.util.Calendar.MONDAY, "tue" to java.util.Calendar.TUESDAY,
@@ -749,6 +761,9 @@ object DeviceTools {
             prompt = prompt,
             allowedTools = allowed,
             repeatMode = mode,
+            intervalMinutes = everyMinutes,
+            windowStartMin = windowStart,
+            windowEndMin = windowEnd,
             hour = hour,
             minute = minute,
             daysOfWeek = days,
@@ -774,6 +789,17 @@ object DeviceTools {
         )
     }
 
+    /** "HH:MM" -> minutes from midnight (null when it does not parse). */
+    private fun parseWindowMinute(raw: String): Int? {
+        val t = raw.trim()
+        if (t.isBlank()) return null
+        val parts = t.split(":")
+        val h = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: return null
+        val m = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
+        if (h !in 0..23 || m !in 0..59) return null
+        return h * 60 + m
+    }
+
     /** The list of the scheduled tasks (the model reads it). */
     private fun listTasks(context: Context, args: org.json.JSONObject): Result {
         val filter = args.optString("query", "").trim().lowercase(Locale.ROOT)
@@ -793,6 +819,7 @@ object DeviceTools {
                     .format(java.util.Date(next))
             } else "-"
             "${t.id} | ${t.title} | ${t.scheduleLabel()} ${t.timeLabel()} | next: $whenText | " +
+                (if (t.repeatMode == ScheduledTask.REPEAT_INTERVAL) "window: ${t.windowLabel()} | " else "") + +
                 "enabled: ${t.enabled} | tools: ${if (t.allowedTools.isEmpty()) "none" else t.allowedTools.joinToString(",")}"
         }
         return Result(true, "\ud83d\uddd3 ${shown.size}", text, "calendar")

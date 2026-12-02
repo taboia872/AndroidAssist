@@ -24,8 +24,24 @@ data class ScheduledTask(
      * Empty = no tools at all (the model only writes the report).
      */
     val allowedTools: List<String> = emptyList(),
-    /** "daily" | "weekly" | "once". */
+    /**
+     * "daily" | "weekly" | "once" | "interval".
+     *
+     * "interval" = repeat every [intervalMinutes] minutes WITHIN the
+     * same day, between [windowStartMin] and [windowEndMin] (minutes
+     * from midnight). It is the mode that lets a task run several times
+     * a day without firing in the middle of the night.
+     */
     val repeatMode: String = REPEAT_DAILY,
+    /** For "interval": every N minutes (15..1440). */
+    val intervalMinutes: Int = 60,
+    /**
+     * For "interval": the window of the day when the task MAY fire,
+     * in minutes from midnight. Outside it, the task waits for the
+     * next window (it never fires at 3am if the window is 08:00-22:00).
+     */
+    val windowStartMin: Int = 8 * 60,
+    val windowEndMin: Int = 22 * 60,
     val hour: Int = 7,
     val minute: Int = 0,
     /** For "weekly": the days (Calendar.DAY_OF_WEEK: 1=Mon .. 7=Sun). */
@@ -60,6 +76,27 @@ data class ScheduledTask(
     fun nextRunAt(from: Long = System.currentTimeMillis()): Long {
         when (repeatMode) {
             REPEAT_ONCE -> return if (onceAt > from) onceAt else 0L
+            REPEAT_INTERVAL -> {
+                // Every N minutes, inside the day's window. The next run
+                // is the next slot AFTER "from" that still falls inside
+                // the window; when the window is over for today, it is
+                // the first slot of the next day.
+                val step = intervalMinutes.coerceIn(15, 1440) * 60_000L
+                val start = windowStartMin.coerceIn(0, 1439) * 60_000L
+                val end = windowEndMin.coerceIn(1, 1440) * 60_000L
+                val dayStart = startOfDay(from)
+                // The first slot of the day: the window start.
+                var slot = dayStart + start
+                // Walk the slots of TODAY (bounded: at most 96 for 15min).
+                var guard = 0
+                while (slot <= dayStart + end && guard < 200) {
+                    if (slot > from) return slot
+                    slot += step
+                    guard++
+                }
+                // Nothing left today: the first slot of TOMORROW.
+                return slotOfDay(nextDayStart(dayStart), start)
+            }
             REPEAT_WEEKLY -> {
                 if (daysOfWeek.isEmpty()) return 0L
                 for (offset in 0..7) {
@@ -93,8 +130,17 @@ data class ScheduledTask(
     fun scheduleLabel(): String = when (repeatMode) {
         REPEAT_ONCE -> "Uma vez"
         REPEAT_WEEKLY -> "Semanal"
+        REPEAT_INTERVAL -> "A cada ${intervalMinutes.coerceIn(15, 1440)} min"
         else -> "Diário"
     }
+
+    /** The window of the day when the task may fire ("08:00 - 22:00"). */
+    fun windowLabel(): String =
+        String.format("%02d:%02d - %02d:%02d",
+            windowStartMin.coerceIn(0, 1439) / 60,
+            windowStartMin.coerceIn(0, 1439) % 60,
+            windowEndMin.coerceIn(1, 1440) / 60,
+            (windowEndMin.coerceIn(1, 1440) % 60))
 
     /** The time as "07:00". */
     fun timeLabel(): String =
@@ -103,12 +149,42 @@ data class ScheduledTask(
     /** The chat id of the task's conversation (one chat per task). */
     fun chatId(): String = "task-$id"
 
+    /** The midnight of the day the given moment belongs to. */
+    private fun startOfDay(millis: Long): Long {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = millis
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    /** The given minute-of-day of the given day. */
+    private fun slotOfDay(dayStart: Long, minuteOfDay: Long): Long =
+        dayStart + minuteOfDay * 60_000L
+
+    /** The midnight of the NEXT day (DST-safe: Calendar, not +24h). */
+    private fun nextDayStart(dayStart: Long): Long {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = dayStart
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("title", title)
         put("prompt", prompt)
         put("allowedTools", JSONArray(allowedTools))
         put("repeatMode", repeatMode)
+        put("intervalMinutes", intervalMinutes)
+        put("windowStartMin", windowStartMin)
+        put("windowEndMin", windowEndMin)
         put("hour", hour)
         put("minute", minute)
         put("daysOfWeek", JSONArray(daysOfWeek))
@@ -144,6 +220,8 @@ data class ScheduledTask(
         const val REPEAT_DAILY = "daily"
         const val REPEAT_WEEKLY = "weekly"
         const val REPEAT_ONCE = "once"
+        /** Repeat every N minutes inside the day's window. */
+        const val REPEAT_INTERVAL = "interval"
 
         fun fromJson(o: JSONObject): ScheduledTask? {
             val id = o.optString("id").ifBlank { return null }
@@ -153,6 +231,9 @@ data class ScheduledTask(
                 prompt = o.optString("prompt"),
                 allowedTools = o.optJSONArray("allowedTools").toStringList(),
                 repeatMode = o.optString("repeatMode", REPEAT_DAILY),
+                intervalMinutes = o.optInt("intervalMinutes", 60),
+                windowStartMin = o.optInt("windowStartMin", 8 * 60),
+                windowEndMin = o.optInt("windowEndMin", 22 * 60),
                 hour = o.optInt("hour", 7),
                 minute = o.optInt("minute", 0),
                 daysOfWeek = o.optJSONArray("daysOfWeek").toIntList(),

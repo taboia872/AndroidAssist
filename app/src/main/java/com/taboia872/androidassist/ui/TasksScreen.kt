@@ -217,8 +217,14 @@ private fun TaskRow(
             Text(
                 buildString {
                     append(task.scheduleLabel())
-                    append(" ")
-                    append(task.timeLabel())
+                    if (task.repeatMode == ScheduledTask.REPEAT_INTERVAL) {
+                        append(" (")
+                        append(task.windowLabel())
+                        append(")")
+                    } else {
+                        append(" ")
+                        append(task.timeLabel())
+                    }
                     if (nextLabel.isNotBlank()) append(" — ").append(nextLabel)
                     val persona = task.personaId.takeIf { it.isNotBlank() }
                         ?.let { id -> AppSettings.personas().firstOrNull { it.id == id } }
@@ -274,6 +280,9 @@ private fun TaskEditor(
     var days by remember { mutableStateOf(initial?.daysOfWeek ?: listOf(2)) }
     var tools by remember { mutableStateOf(initial?.allowedTools ?: emptyList()) }
     var onceAt by remember { mutableStateOf(initial?.onceAt ?: 0L) }
+    var intervalMinutes by remember { mutableStateOf(initial?.intervalMinutes ?: 60) }
+    var windowStartMin by remember { mutableStateOf(initial?.windowStartMin ?: 8 * 60) }
+    var windowEndMin by remember { mutableStateOf(initial?.windowEndMin ?: 22 * 60) }
     var personaId by remember { mutableStateOf(initial?.personaId ?: "") }
     var contextPrompt by remember {
         val stored = initial?.contextPrompt ?: ""
@@ -290,6 +299,8 @@ private fun TaskEditor(
     var speak by remember { mutableStateOf(initial?.speak ?: false) }
     var showTime by remember { mutableStateOf(false) }
     var showDate by remember { mutableStateOf(false) }
+    var showInterval by remember { mutableStateOf(false) }
+    var showWindow by remember { mutableStateOf(false) }
     var showPersona by remember { mutableStateOf(false) }
 
     val toolOptions = listOf(
@@ -378,6 +389,78 @@ private fun TaskEditor(
             }
         )
     }
+    if (showInterval) {
+        val options = listOf(15, 30, 45, 60, 90, 120, 180, 240, 360, 720)
+        NumberPickerDialog(
+            title = Strings.t(Strings.taskInterval),
+            options = options.map { it to (it.toString() + " min") },
+            current = intervalMinutes,
+            onSelected = { intervalMinutes = it; showInterval = false },
+            onDismiss = { showInterval = false }
+        )
+    }
+    if (showWindow) {
+        var pickedStart by remember { mutableStateOf(windowStartMin) }
+        var pickedEnd by remember { mutableStateOf(windowEndMin) }
+        AlertDialog(
+            onDismissRequest = { showWindow = false },
+            title = { Text(Strings.t(Strings.taskWindow)) },
+            text = {
+                Column {
+                    Text(
+                        Strings.t(Strings.taskWindowStart),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        WheelPicker(value = pickedStart / 60, range = 0..23) {
+                            pickedStart = it * 60
+                        }
+                        Text(":", style = MaterialTheme.typography.headlineSmall)
+                        WheelPicker(value = pickedStart % 60, range = 0..59) {
+                            pickedStart = (pickedStart / 60) * 60 + it
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        Strings.t(Strings.taskWindowEnd),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        WheelPicker(value = pickedEnd / 60, range = 0..23) {
+                            pickedEnd = it * 60
+                        }
+                        Text(":", style = MaterialTheme.typography.headlineSmall)
+                        WheelPicker(value = pickedEnd % 60, range = 0..59) {
+                            pickedEnd = (pickedEnd / 60) * 60 + it
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    // The window must be a real range (start < end).
+                    if (pickedEnd > pickedStart) {
+                        windowStartMin = pickedStart
+                        windowEndMin = pickedEnd
+                    }
+                    showWindow = false
+                }) { Text(Strings.t(Strings.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWindow = false }) {
+                    Text(Strings.t(Strings.cancel))
+                }
+            }
+        )
+    }
     if (showTime) {
         var pickedHour by remember { mutableStateOf(hour) }
         var pickedMinute by remember { mutableStateOf(minute) }
@@ -430,6 +513,9 @@ private fun TaskEditor(
                                 title = title.trim(),
                                 prompt = prompt.trim(),
                                 repeatMode = repeatMode,
+                                intervalMinutes = intervalMinutes,
+                                windowStartMin = windowStartMin,
+                                windowEndMin = windowEndMin,
                                 hour = hour,
                                 minute = minute,
                                 daysOfWeek = days,
@@ -500,6 +586,11 @@ private fun TaskEditor(
                     label = { Text(Strings.t(Strings.repeatWeekly)) }
                 )
                 FilterChip(
+                    selected = repeatMode == ScheduledTask.REPEAT_INTERVAL,
+                    onClick = { repeatMode = ScheduledTask.REPEAT_INTERVAL },
+                    label = { Text(Strings.t(Strings.repeatInterval)) }
+                )
+                FilterChip(
                     selected = repeatMode == ScheduledTask.REPEAT_ONCE,
                     onClick = {
                         repeatMode = ScheduledTask.REPEAT_ONCE
@@ -514,25 +605,78 @@ private fun TaskEditor(
             }
             Spacer(modifier = Modifier.height(16.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    Strings.t(Strings.taskTime),
-                    style = MaterialTheme.typography.titleSmall
-                )
+            // The single TIME — not for the "interval" mode: there the
+            // WINDOW below is what decides when it may fire.
+            if (repeatMode != ScheduledTask.REPEAT_INTERVAL) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TimeField(String.format("%02d", hour)) { showTime = true }
-                    Text(":", style = MaterialTheme.typography.titleMedium)
-                    TimeField(String.format("%02d", minute)) { showTime = true }
+                    Text(
+                        Strings.t(Strings.taskTime),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TimeField(String.format("%02d", hour)) { showTime = true }
+                        Text(":", style = MaterialTheme.typography.titleMedium)
+                        TimeField(String.format("%02d", minute)) { showTime = true }
+                    }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
             }
-            Spacer(modifier = Modifier.height(8.dp))
+
+            // The INTERVAL + the WINDOW — only for the "interval" mode
+            // (the task repeats inside the same day).
+            if (repeatMode == ScheduledTask.REPEAT_INTERVAL) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            Strings.t(Strings.taskInterval),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            Strings.t(Strings.taskIntervalSub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TimeField("$intervalMinutes min") { showInterval = true }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            Strings.t(Strings.taskWindow),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            Strings.t(Strings.taskWindowSub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TimeField(
+                        String.format(
+                            "%02d:%02d - %02d:%02d",
+                            windowStartMin / 60, windowStartMin % 60,
+                            windowEndMin / 60, windowEndMin % 60
+                        )
+                    ) { showWindow = true }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             // The DATE — only for the "once" mode (the daily/weekly ones
             // repeat by themselves).
