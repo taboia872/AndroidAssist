@@ -1021,7 +1021,7 @@ fun SettingsScreen(
                             SettingsItem(
                                 icon = Icons.Default.Schedule,
                                 title = Strings.t(Strings.tasksTitle),
-                                subtitle = Strings.t(Strings.taskToolsHint),
+                                subtitle = Strings.t(Strings.tasksTitleSub),
                                 onClick = { onOpenTasks() },
                                 modifier = Modifier.onGloballyPositioned {
                                     anchorPositions["tasks"] = it.boundsInRoot().top.toInt()
