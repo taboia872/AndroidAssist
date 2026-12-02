@@ -237,7 +237,7 @@ object LlmClient {
             required = listOf("title", "prompt", "time"),
             extraProps = mapOf(
                 "prompt" to ("string" to "What the assistant must do at that time (a full instruction, in the user's language)"),
-                "time" to ("string" to "The time of the day in 24h format, e.g. '17:00'"),
+                "time" to ("string" to "The time of the day in 24h format, e.g. '17:00'. For repeat=interval this is the START of the window."),
                 "date" to ("string" to "The date for a ONE-TIME task, e.g. '2026-11-22'. Leave empty for daily/weekly."),
                 "repeat" to ("string" to "once | daily | weekly | interval (default: once when a date is given, daily otherwise). 'interval' repeats every 'every_minutes' minutes inside the 'window_start'-'window_end' window (the task never fires outside it)."),
                 "days" to ("array" to "The days of the week for a weekly task: mon,tue,wed,thu,fri,sat,sun"),

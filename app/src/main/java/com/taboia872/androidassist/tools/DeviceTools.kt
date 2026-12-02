@@ -782,7 +782,9 @@ object DeviceTools {
         return Result(
             ok = true,
             userText = "\ud83d\uddd3 $title",
-            modelText = "Scheduled: '$title' at $whenText (${task.scheduleLabel()}). " +
+            modelText = "Scheduled: '$title' at $whenText (${task.scheduleLabel()}" +
+                (if (mode == ScheduledTask.REPEAT_INTERVAL)
+                    ", window ${task.windowLabel()}" else "") + "). " +
                 "Tools: ${if (allowed.isEmpty()) "none" else allowed.joinToString(", ")}. " +
                 "The user can review it in Settings > Scheduled tasks.",
             icon = "calendar"
