@@ -1012,6 +1012,38 @@ fun SettingsScreen(
                         }
                     }
 
+                    // ---- TOPO DA ABA SISTEMA ---------------------------
+                    // As tarefas agendadas e o inspetor de prompt ficam no
+                    // TOPO: sao as duas telas que o usuario abre para
+                    // configurar o assistente (pedido do Juliano).
+                    if (onOpenTasks != null) {
+                        SettingsSection(title = Strings.t(Strings.tasksTitle)) {
+                            SettingsItem(
+                                icon = Icons.Default.Schedule,
+                                title = Strings.t(Strings.tasksTitle),
+                                subtitle = Strings.t(Strings.taskToolsHint),
+                                onClick = { onOpenTasks() },
+                                modifier = Modifier.onGloballyPositioned {
+                                    anchorPositions["tasks"] = it.boundsInRoot().top.toInt()
+                                }
+                            )
+                        }
+                    }
+                    if (onOpenPromptInspector != null) {
+                        SettingsSection(title = Strings.t(Strings.advanced)) {
+                            SettingsItem(
+                                icon = Icons.Default.Visibility,
+                                title = Strings.t(Strings.promptInspectorTitle),
+                                subtitle = Strings.t(Strings.promptInspectorSub),
+                                onClick = { onOpenPromptInspector() },
+                                modifier = Modifier.onGloballyPositioned {
+                                    anchorPositions["prompt_inspector"] = it.boundsInRoot().top.toInt()
+                                }
+                            )
+                        }
+                    }
+                    // ---- FIM DO TOPO ------------------------------------
+
                     SettingsSection(title = Strings.t(Strings.themeSection)) {
                         SettingsItem(
                             icon = Icons.Default.Palette,
@@ -1043,19 +1075,6 @@ fun SettingsScreen(
                             },
                             onClick = { showLanguageDialog = true }
                         )
-                    }
-                    if (onOpenTasks != null) {
-                        SettingsSection(title = Strings.t(Strings.tasksTitle)) {
-                            SettingsItem(
-                                icon = Icons.Default.Schedule,
-                                title = Strings.t(Strings.tasksTitle),
-                                subtitle = Strings.t(Strings.taskToolsHint),
-                                onClick = { onOpenTasks() },
-                                modifier = Modifier.onGloballyPositioned {
-                                    anchorPositions["tasks"] = it.boundsInRoot().top.toInt()
-                                }
-                            )
-                        }
                     }
                     SettingsSection(title = Strings.t(Strings.notificationsSection)) {
                         SettingsItemWithSwitch(
@@ -1094,23 +1113,6 @@ fun SettingsScreen(
                                 subtitle = Strings.t(Strings.defaultAssistantOkSub),
                                 onClick = { openSystemAssistantSettings() },
                                 trailingArrow = false
-                            )
-                        }
-                    }
-                    if (onOpenPromptInspector != null) {
-                        // The LAST section of the System tab, right below
-                        // "Assistente": "Avancado" holds the prompt inspector
-                        // (what the app would send, and its size). The back
-                        // button of the inspector lands here.
-                        SettingsSection(title = Strings.t(Strings.advanced)) {
-                            SettingsItem(
-                                icon = Icons.Default.Visibility,
-                                title = Strings.t(Strings.promptInspectorTitle),
-                                subtitle = Strings.t(Strings.promptInspectorSub),
-                                onClick = { onOpenPromptInspector() },
-                                modifier = Modifier.onGloballyPositioned {
-                                    anchorPositions["prompt_inspector"] = it.boundsInRoot().top.toInt()
-                                }
                             )
                         }
                     }
@@ -3860,7 +3862,7 @@ private fun CalendarModeDialog(
 /**
  * Memories manager (Tools tab): list every memory by kind, create by hand,
  * edit, delete. The model's saves carry source=model; user-made edits are
- * source=user. Skills accept a trigger.
+ * source=user. Three kinds: core, preference and fact.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -3870,7 +3872,6 @@ private fun MemoriesDialog(onDismiss: () -> Unit) {
     var editing by remember { mutableStateOf<com.taboia872.androidassist.memory.Memory?>(null) }
     var editKind by remember { mutableStateOf("fact") }
     var editText by remember { mutableStateOf("") }
-    var editTrigger by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     // Filter & sort (user request): kind filter chips + date/name sort
     var filterKind by remember { mutableStateOf("") }   // "" = all
@@ -3914,7 +3915,6 @@ private fun MemoriesDialog(onDismiss: () -> Unit) {
                             editing = null
                             editKind = "fact"
                             editText = ""
-                            editTrigger = ""
                         }) { Text(Strings.t(Strings.addMemory)) }
                     }
                 )
@@ -3925,7 +3925,7 @@ private fun MemoriesDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
 
-                // Filter chips (all/core/preference/fact/skill) + sort toggle
+                // Filter chips (all/core/preference/fact) + sort toggle
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -3938,7 +3938,7 @@ private fun MemoriesDialog(onDismiss: () -> Unit) {
                         onClick = { filterKind = "" },
                         label = { Text(Strings.t(Strings.all)) }
                     )
-                    listOf("core", "preference", "fact", "skill").forEach { k ->
+                    listOf("core", "preference", "fact").forEach { k ->
                         FilterChip(
                             selected = filterKind == k,
                             onClick = { filterKind = k },
@@ -3968,7 +3968,7 @@ private fun MemoriesDialog(onDismiss: () -> Unit) {
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("core", "preference", "fact", "skill").forEach { k ->
+                            listOf("core", "preference", "fact").forEach { k ->
                                 FilterChip(
                                     selected = editKind == k,
                                     onClick = { editKind = k },
@@ -3983,22 +3983,13 @@ private fun MemoriesDialog(onDismiss: () -> Unit) {
                             label = { Text(Strings.t(Strings.memoryText)) },
                             minLines = 2
                         )
-                        if (editKind == "skill") {
-                            OutlinedTextField(
-                                value = editTrigger,
-                                onValueChange = { editTrigger = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text(Strings.t(Strings.memoryTrigger)) },
-                                singleLine = true
-                            )
-                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = {
                                 if (editText.isNotBlank()) {
                                     val e = editing
                                     if (e != null) {
                                         MemoryStore.update(context, e.id, editText)
-                                        if (e.kind != editKind || e.trigger != editTrigger) {
+                                        if (e.kind != editKind) {
                                             MemoryStore.delete(context, e.id)
                                             MemoryStore.add(context, editKind, editText, source = "user")
                                         }
@@ -4035,8 +4026,7 @@ private fun MemoriesDialog(onDismiss: () -> Unit) {
                                 },
                                 supportingContent = {
                                     Text(
-                                        m.kind + (if (m.trigger.isNotBlank()) " \u00b7 " + m.trigger else "") +
-                                            " \u00b7 " + m.source,
+                                        m.kind + " \u00b7 " + m.source,
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 },
@@ -4046,7 +4036,6 @@ private fun MemoriesDialog(onDismiss: () -> Unit) {
                                             editing = m
                                             editKind = m.kind
                                             editText = m.text
-                                            editTrigger = m.trigger
                                         }, modifier = Modifier.size(32.dp)) {
                                             Icon(Icons.Default.Edit, Strings.t(Strings.rename),
                                                 modifier = Modifier.size(16.dp))
