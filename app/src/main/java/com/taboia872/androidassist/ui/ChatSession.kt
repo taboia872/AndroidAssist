@@ -508,21 +508,23 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
                                             "answer the user instead."
                                         addBlock("tool", toolHeader, "")
                                     } else {
-                                    memorySaves++
-                                    // The kind is normalized by the store:
-                                    // an unknown kind becomes a "fact"
-                                    // (never an invisible one).
-                                    val kind = argsObj.optString("kind", "fact")
-                                    val text = argsObj.optString("text", "")
-                                    val mem = withContext(Dispatchers.IO) {
-                                        MemoryStore.add(c, kind, text, source = "model")
-                                    }
-                                    toolHeader = "\ud83d\udcae " + mem.kind + ": " + mem.text.take(60)
-                                    toolResult = "Memory saved (kind=" + mem.kind + "): '" +
-                                        mem.text + "'. Apply " +
-                                        (if (mem.kind == "core") "this instruction from NOW ON in every reply"
-                                         else "this when relevant") + "."
-                                    addBlock("tool", toolHeader, "")
+                                        memorySaves++
+                                        // The kind is normalized by the
+                                        // store: an unknown kind becomes a
+                                        // "fact" (never an invisible one).
+                                        val kind = argsObj.optString("kind", "fact")
+                                        val text = argsObj.optString("text", "")
+                                        val mem = withContext(Dispatchers.IO) {
+                                            MemoryStore.add(c, kind, text, source = "model")
+                                        }
+                                        toolHeader = "\ud83d\udcae " + mem.kind + ": " +
+                                            mem.text.take(60)
+                                        toolResult = "Memory saved (kind=" + mem.kind + "): '" +
+                                            mem.text + "'. Apply " +
+                                            (if (mem.kind == "core")
+                                                "this instruction from NOW ON in every reply"
+                                             else "this when relevant") + "."
+                                        addBlock("tool", toolHeader, "")
                                     }
                                 }
                                 "search_memories" -> {
