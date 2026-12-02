@@ -10,16 +10,15 @@ Versão atual: **0.5.0**
 - **Streaming completo** — tokens ao vivo, blocos de pensamento colapsáveis, blocos de ferramenta com resultados da busca, respostas agênticas em múltiplas rodadas
 - **Markdown real** — tabelas GFM, code blocks com botão de copiar, listas, headers (lib [multiplatform-markdown-renderer](https://github.com/mikepenz/multiplatform-markdown-renderer))
 - **Busca web** (function calling) — DuckDuckGo (sem chave), Parallel MCP (sem chave), Brave, Exa, LangSearch, Jina Reader; parâmetros: nº de resultados, região, recenticidade
-- **Ferramentas do celular** (function calling local) — alarme, timer, evento no calendário (salvamento direto com escolha de calendário ou confirmação no app), abrir apps (com whitelist), **abrir links** (página, site, playlist do YouTube), área de transferência, compartilhar, localização aproximada (fix fresco + reverse geocode via OpenStreetMap, sem Google), abrir no mapa (geo: URI — Organic Maps/OsmAnd compatíveis)
+- **Ferramentas do celular** (function calling local) — alarme, timer, evento no calendário (salvamento direto com escolha de calendário ou confirmação no app), **abrir links** (página, site, playlist do YouTube), localização aproximada (fix fresco + reverse geocode via OpenStreetMap, sem Google)
 - **Arquivos e documentos** — pasta apontada pelo usuário (SAF, permissão persistente): criar, ler, listar e apagar arquivos e subpastas; anexos de imagem e PDF no chat; backup fracionado (personas, memórias, chaves, chats, endpoints) gravado direto na pasta
-- **Contatos** — abrir o WhatsApp (ou outro app) com a mensagem pronta para o contato escolhido pelo nome
 - **Voz** — STT: reconhecedor do sistema ou Groq Whisper; TTS: motor do sistema ou FishAudio; idiomas de captura e síntese independentes
-- **Tarefas agendadas** — agenda uma vez/diário/semanal, executa em background com o app fechado e entrega o resultado no histórico do chat (notificação com o conteúdo opcional); cada tarefa tem persona, pre-prompt, ferramentas liberadas e pode **falar** a resposta
+- **Tarefas agendadas** — agenda uma vez/diário/semanal **ou a cada N minutos dentro do dia** (com janela de horário, para nunca disparar de madrugada); executa em background com o app fechado e entrega o resultado no histórico do chat (notificação com o conteúdo opcional); cada tarefa tem persona, pre-prompt, ferramentas liberadas e pode **falar** a resposta
 - **O modelo agenda as próprias tarefas** — tools `schedule_task`, `list_tasks` e `cancel_task` (habilidade com toggle próprio)
 - **Inspetor de prompt** — mostra em texto puro o que o app enviaria agora: system prompt, JSON das tools, onde entra a mensagem e o tamanho exato (caracteres + tokens estimados), com botão de copiar
-- **Botão "+" no chat** — anexar foto, anexar documento, ligar/desligar a busca web e ajustar as ferramentas **por conversa** (as ferramentas do celular ficam sempre habilitadas nas Configurações; no chat você só desmarca o que não quer naquele turno)
+- **Botão "+" no chat** — anexar foto, anexar documento, ligar/desligar a busca web e ajustar as ferramentas; o que você desmarca **continua desmarcado nos próximos chats** (a escolha fica salva)
 - **Modo "prompt enxuto"** — cada tool com uma linha de descrição e o bloco de tools fora do prompt (as descrições dos *parâmetros* não são encurtadas); ligado por padrão
-- **Memórias em dois interruptores** — *ler* (core e preferências entram no prompt) e *guardar* (o modelo pode salvar e consultar); fatos e skills ficam recuperáveis via `search_memories`
+- **Memórias em dois interruptores** — *ler* (core e preferências entram no prompt) e *guardar* (o modelo pode salvar e consultar); fatos ficam recuperáveis via `search_memories`
 - **Assistente do sistema** — responde ao gesto do assistente com overlay "bloquinho", auto-start de escuta
 - **Temas** — sistema (teal), dinâmico (Material You), claro, escuro + cor de destaque
 - **Personas** — perfis completos (prompt, servidor, modelo, busca, voz); listas sempre em ordem alfabética

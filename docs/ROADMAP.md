@@ -4,7 +4,7 @@ Estratégia e backlog de funcionalidades. **Este arquivo é a fonte da verdade d
 que está planejado** — se um chat encher, retome lendo este arquivo + a skill
 `androidassist-app` (regras, armadilhas, fluxo de build).
 
-Última atualização: 2026-11-17 (play_media + apagar pasta + subpastas + pasta de backup).
+Última atualização: 2026-12-02 (ferramentas remotas removidas, tarefas intra-dia com janela de horário, memórias com 3 tipos).
 
 ---
 
@@ -27,9 +27,9 @@ Já existe e funciona:
 - Histórico: apagar um chat ou todos de uma vez.
 - Voz: STT (sistema ou Groq Whisper) e TTS (sistema ou FishAudio), com VAD adaptativo.
 - Tools independentes com **toggle por habilidade**: busca web, habilidades
-  Android (alarme, timer, agenda, abrir app,剪贴板, compartilhar, localização,
-  mapa, **abrir link**, arquivos, mensagens) e 3 tools de memória. Cada grupo
-  tem seu switch.
+  Android (alarme, timer, agenda, **abrir link**, arquivos, localização) e
+  3 tools de memória. Cada grupo tem seu switch. As habilidades desmarcadas
+  no "+" do chat ficam desmarcadas nos próximos chats (a escolha é salva).
 - O prompt agora **lista as tools disponíveis e as desligadas** — o modelo para de
   tentar chamar habilidade desativada.
 - Personas completas (prompt + modelo + voz + busca).
@@ -47,8 +47,7 @@ O que **NÃO** existe ainda (verificado no código em 2026-11-16):
 | Página HTML gerada + link no chat | ❌ não existe (nenhum `WebView` no app) |
 | Modelo por tarefa / pipeline imagem→principal | ❌ não existe (`AppConfig` tem UM `model`) |
 | Tocar mídia (música/arquivo/YouTube) | ❌ **REMOVIDO** (2026-11-19, por decisão do Juliano: o assistente não reproduz música) |
-| Enviar mensagem a contato específico | ⚠️ parcial — `share_text` abre o share sheet genérico |
-| Leitura de contatos | ❌ não existe (`ContactsContract` ausente) |
+| Enviar mensagem a contato específico | ❌ **REMOVIDO** (2026-12-02, junto com `share_text`, `open_app`, clipboard e mapas) |
 
 ---
 
