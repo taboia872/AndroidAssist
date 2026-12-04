@@ -4,7 +4,7 @@ Estratégia e backlog de funcionalidades. **Este arquivo é a fonte da verdade d
 que está planejado** — se um chat encher, retome lendo este arquivo + a skill
 `androidassist-app` (regras, armadilhas, fluxo de build).
 
-Última atualização: 2026-12-02 (ferramentas remotas removidas, tarefas intra-dia com janela de horário, memórias com 3 tipos, pesquisa de pró-atividade em `docs/PROACTIVITY.md`).
+Última atualização: 2026-12-02 (bugs de chat corrigidos: streaming de token, tabela, piscar, scroll, fala, idioma da tarefa).
 
 ---
 
@@ -33,8 +33,8 @@ Já existe e funciona:
   Android (alarme, timer, agenda, **abrir link**, arquivos, localização) e
   3 tools de memória. Cada grupo tem seu switch. As habilidades desmarcadas
   no "+" do chat ficam desmarcadas nos próximos chats (a escolha é salva).
-- O prompt agora **lista as tools disponíveis e as desligadas** — o modelo para de
-  tentar chamar habilidade desativada.
+- O prompt lista **apenas as tools disponíveis** (nunca as desligadas) — o modelo
+  só pode chamar o que foi declarado no request.
 - Personas completas (prompt + modelo + voz + busca).
 - Backup fracionado (personas / memórias / chaves / chats / endpoints).
 - Overlay do gesto do assistente.
@@ -49,6 +49,8 @@ O que **NÃO** existe ainda (verificado no código em 2026-11-16):
 | **O modelo agenda as próprias tarefas** | ✅ **FEITO** (`977cc83` + `c97fa05`) — `schedule_task`, `list_tasks`, `cancel_task` (ability com toggle próprio) |
 | Página HTML gerada + link no chat | ❌ não existe (nenhum `WebView` no app) |
 | Modelo por tarefa / pipeline imagem→principal | ❌ não existe (`AppConfig` tem UM `model`) |
+| Tarefa agendada em forma de LISTA de tarefas | ❌ não existe (ideia do Juliano em 2026-12-02 — ver "Próximos passos") |
+| Leitura de tela do dispositivo | ❌ não existe (pesquisa em `docs/PROACTIVITY.md`: notificação + usage-stats são o caminho barato; AccessibilityService é proibido pela Play para assistentes) |
 | Tocar mídia (música/arquivo/YouTube) | ❌ **REMOVIDO** (2026-11-19, por decisão do Juliano: o assistente não reproduz música) |
 | Enviar mensagem a contato específico | ❌ **REMOVIDO** (2026-12-02, junto com `share_text`, `open_app`, clipboard e mapas) |
 
@@ -59,11 +61,13 @@ O que **NÃO** existe ainda (verificado no código em 2026-11-16):
 | # | Item | Esforço | Impacto | Status |
 |---|---|---|---|---|
 | 1 | **(a) Pasta apontada + tools de arquivo** | médio | alto | ✅ **FEITO** (commit `493e508`) |
-| 2 | **(e) Contato + WhatsApp** | médio | alto | ✅ **FEITO** (commit `493e508`) |
+| 2 | **(e) Contato + WhatsApp** | médio | alto | ❌ **REMOVIDO** (2026-12-02, junto com `open_app`/clipboard/share/mapas) |
 | 3 | (d) `play_media` — tocar música | baixo | alto | ❌ **CANCELADO** (removido em 2026-11-19) |
 | 4 | (c) `modelVision` — pipeline de imagem | médio | médio | pendente |
-| 5 | (b) Agendamento de tarefas | alto | alto | ✅ **FEITO** (`4061671` + `bdfe4b8`) — em teste |
-| 6 | **(f) O modelo agenda as próprias tarefas** | médio | alto | ✅ **FEITO** (`977cc83` + `c97fa05`) — em teste |
+| 5 | (b) Agendamento de tarefas | alto | alto | ✅ **FEITO** (`4061671` + `bdfe4b8`) |
+| 6 | **(f) O modelo agenda as próprias tarefas** | médio | alto | ✅ **FEITO** (`977cc83` + `c97fa05`) |
+| 7 | **(g) Tarefa agendada em forma de LISTA** | médio | alto | ⬜ **IDEIA DO USUÁRIO** (2026-12-02) — a implementar |
+| 8 | (h) `modelVision` por tarefa | — | — | ⬜ pendente (depende de (c)) |
 
 ### Por que (a) e (e) juntas
 
@@ -115,16 +119,12 @@ Tools a criar (nomes candidatos, aligning com o estilo existente):
 
 Ganho duplo: backup incremental (só o que mudou) + é o "workspace" do app.
 
-### (e) Contato + WhatsApp
+### (e) Contato + WhatsApp — ❌ REMOVIDO (2026-12-02)
 
-`share_text` hoje abre o share sheet genérico — o usuário escolhe app e
-contato à mão. Duas camadas possíveis:
-
-- **sem permissão nova** (recomendado, 90% do caso): `ContactsContract` para ler
-  nome→telefone, `Intent.ACTION_SEND` com `package = "com.whatsapp"` e o número
-  no texto. O WhatsApp faz a confirmação final (a plataforma exige).
-- **com permissão**: `SmsManager` para SMS direto + receiver de resposta. Mais
-  invasivo; único jeito de "ler e responder".
+Removido junto com `share_text`, `open_app`, clipboard e mapas, por decisão do
+Juliano. O `tools/Contacts.kt`, o `tools/TextNormalize.kt`, a permissão
+`READ_CONTACTS` e a whitelist `allowedApps` saíram do app. **Não reintroduzir
+sem pedido explícito.**
 
 ### (d) play_media — ❌ CANCELADO (removido em 2026-11-19)
 
@@ -162,16 +162,23 @@ vision; falta rotear: se a mensagem tem imagem e existe `modelVision`, a 1ª
 chamada vai para ele e o texto gerado entra como contexto do modelo principal.
 Resolve o caso de o modelo atual não ter visão.
 
-### (b) Agendamento de tarefas
+### (b) Agendamento de tarefas — ✅ FEITO (2026-11-21)
 
-Peças que faltam: `AlarmManager.setExactAndAllowWhileIdle` + `BroadcastReceiver`
-+ `BOOT_COMPLETED` (o manifest hoje não tem nenhum receiver); um worker que roda
-`LlmClient.chat()` fora da UI; e a página HTML (`WebView` com `loadData(html,
-"text/html", "utf-8")` + `ACTION_VIEW` de `file://` para abrir no navegador, e o
-link mostrado no chat).
+`tasks/` tem o modelo (`ScheduledTask`), a persistência (`TaskStore`), o
+agendamento (`TaskScheduler`, `AlarmManager.setExactAndAllowWhileIdle`), o
+receiver (`TaskReceiver`, com `BOOT_COMPLETED`) e a execução
+(`TaskRunnerService`, foreground service `dataSync`). O resultado fica **só
+no histórico do chat** (o `.md` foi removido a pedido do Juliano).
 
-O resumo das notícias em si é fácil — a tool `web_search` já existe. O difícil
-é o gatilho no background e o modelo rodando sem tela.
+**Estendido em 2026-12-02:** repetição **intra-dia** (`REPEAT_INTERVAL`, a
+cada N minutos) com **janela de horário** (fora dela a tarefa nunca dispara),
+criada tanto pela tela quanto pelo modelo (`repeat=interval` +
+`every_minutes` + `window_start`/`window_end`).
+
+**Correção de 2026-12-02:** a tarefa automatica respondia em **inglês** mesmo
+com as instruções em português — a execução não tem mensagem de usuário, e o
+modelo seguia o idioma do system prompt. O app agora acrescenta ao pre-prompt
+a regra de idioma, no idioma do app (`Strings.taskAnswerLanguage`).
 
 ---
 
@@ -212,14 +219,53 @@ Desenho sugerido:
 - A tarefa criada pelo modelo aparece **na mesma tela** das outras
   (a lista), para o usuario revisar/editar/apagar antes que ela rode.
 
+## (g) Tarefa agendada em forma de LISTA de tarefas — ⬜ IDEIA DO USUÁRIO (2026-12-02)
+
+**Pedido do Juliano:** "criar tarefa agendada em forma de lista de tarefa".
+
+Hoje `ScheduledTask` é UMA instrução (`prompt`) + horário + recorrência. A
+ideia é a tarefa virar uma **lista de itens** (um checklist), em vez de um
+texto corrido.
+
+O que isso muda:
+
+- **No modelo de dados**: `ScheduledTask` ganha uma lista `items` (cada item
+  com texto + opcionalmente "feito"), no lugar (ou além) do `prompt` único.
+  A tarefa executa os itens em sequência e o resultado mostra **o que foi
+  feito e o que ficou** — um relatório estruturado, não um parágrafo.
+- **Na tool `schedule_task`**: um parâmetro novo (`items: ["…", "…"]`) além
+  do `prompt`; os dois podem coexistir (itens viram o corpo do prompt).
+- **Na tela**: um editor de checklist em vez de um campo de texto único, com
+  a opção de marcar item a item depois da execução.
+- **O ganho real**: é o passo natural de "assistente que faz UMA coisa" para
+  "assistente que conduz uma ROTINA" — e abre a porta para o modelo retomar
+  uma tarefa meio-feita ("faltou o item 3, retoma").
+
+**Não implementado** — só a ideia está registrada aqui.
+
+---
+
 ## Melhorias de arquitetura (baratas, pré-requisitos das grandes)
 
 | # | Item | Nota |
 |---|---|---|
-| (g) | `ToolExecutor` em vez do `when` gigante | `DeviceTools.execute` hoje é um `when` de 9 braços; ao chegar em ~20 tools vira problema de manutenção. Separar por arquivo (um tool por arquivo, com `spec()` + `run()`) faz catálogo, prompt e execução derivarem da **mesma** lista — é o padrão que o `ToolCatalog` já usa. Isso é o que faz (a) e (d) saírem baratos depois. |
+| (g) | `ToolExecutor` em vez do `when` gigante | `DeviceTools.execute` hoje é um `when` de ~7 braços; ao chegar em ~20 tools vira problema de manutenção. Separar por arquivo (um tool por arquivo, com `spec()` + `run()`) faz catálogo, prompt e execução derivarem da **mesma** lista — é o padrão que o `ToolCatalog` já usa. |
 | (h) | Pasta de tools = backup nativo | Com (a), cada arquivo que o modelo cria passa a ter versionamento, diff, histórico e rollback. É o que separa um assistente de um chat com botões. |
 | (i) | Personas por especialidade | O app já tem personas completas (prompt + modelo + voz). Falta o eixo de **pipeline**: uma persona "analista de imagem" e outra "redator", com encadeamento via (c). |
 | (j) | Custo e latência visíveis | Mostrar "rebuscando…", tokens acumulados e o tempo de cada tool no bloco da timeline (o `detail` do bloco `tool` já existe — só falta preencher com métricas). |
+
+---
+
+## Bugs corrigidos em 2026-12-02 (para não reintroduzir)
+
+| Bug | Causa raiz | Onde mora agora |
+|---|---|---|
+| O último token do pensamento atropelava o primeiro da resposta (e o primeiro token ficava sozinho) | O `LlmClient` emitia `Content` **antes** de `Reasoning` no mesmo frame; o backend manda o último token de thinking junto com o primeiro da resposta | `llm/LlmClient.kt` — reasoning vem primeiro; reasoning em branco é descartado |
+| A tabela aparecia como um quadrado cinza sem texto | Dentro de `horizontalScroll` o `maxWidth` é `Infinity`, e o `Row` com `Modifier.weight()` colapsa cada coluna para **largura 0** | `ui/MarkdownText.kt` — `columnWidthsDp` (largura fixa em dp) em vez de peso |
+| As mensagens piscavam ao tocar no botão de fala | O `Markdown(...)` da lib cria `MarkdownParser(flavour)` como **parâmetro padrão** — nova instância a cada recomposição → o `remember` da lib invalidava → re-parse assíncrono | `ui/MarkdownText.kt` — `flavour`/`parser`/`components` com `remember` + `retainState = true` |
+| Rolar até o fim parava a cada arrasto | O `enterAlwaysScrollBehavior` do Material3 **consome** o delta Y do primeiro arrasto na direção em que a barra recolhe | `ui/ChatScreen.kt` — `exitUntilCollapsedScrollBehavior` + a barra volta sozinha no topo |
+| A fala reproduzia só a última resposta | O fim do turno falava só o **último** bloco `answer` (num turno com tool há dois) | `ui/ChatSession.kt` — fala todos os blocos `answer` do turno |
+| A tarefa agendada respondia em inglês | A execução não tem mensagem de usuário; o modelo seguia o idioma do system prompt | `tasks/TaskRunnerService.kt` — regra de idioma no pre-prompt |
 
 ---
 
