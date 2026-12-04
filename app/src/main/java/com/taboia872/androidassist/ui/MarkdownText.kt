@@ -135,11 +135,7 @@ fun MarkdownText(
             paragraph = MaterialTheme.typography.bodyLarge
         ),
         modifier = modifier.fillMaxWidth(),
-        referenceLinkHandler = linkHandler,
-        // Keep the PREVIOUS content visible while the new one is parsed:
-        // without it the library goes to the Loading state (an empty box)
-        // and the message blinks.
-        retainState = true
+        referenceLinkHandler = linkHandler
     )
 }
 
