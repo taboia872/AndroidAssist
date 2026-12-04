@@ -682,6 +682,26 @@ object LlmClient {
                         .optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")
                         ?: continue
 
+                    // Reasoning tokens (DeepSeek-R1 style), also common as "reasoning".
+                    //
+                    // ORDER MATTERS: the backend closes the thinking phase and
+                    // opens the answer in the SAME delta (the last reasoning
+                    // token travels together with the first content token).
+                    // Emitting the content FIRST made the answer block open,
+                    // then the reasoning closed it and opened a reasoning
+                    // block — the first token of the answer ended up alone in
+                    // its own bubble and the rest of the answer came in
+                    // another one (user report).
+                    //
+                    // Reasoning comes FIRST so the thinking block is closed
+                    // and the answer opens clean with its first token.
+                    val reasoning = delta.opt("reasoning_content") ?: delta.opt("reasoning")
+                    // Whitespace-only reasoning is padding, not thought: it
+                    // must not open a block (it split the answer the same way).
+                    if (reasoning is String && reasoning.isNotBlank()) {
+                        emit(StreamEvent.Reasoning(reasoning))
+                    }
+
                     val content = delta.opt("content")
                     if (content is String && content.isNotEmpty()) {
                         // Some cloud models (Ollama Cloud, Groq) emit tool calls
@@ -701,10 +721,6 @@ object LlmClient {
                             emit(StreamEvent.Content(content))
                         }
                     }
-
-                    // Reasoning tokens (DeepSeek-R1 style), also common as "reasoning"
-                    val reasoning = delta.opt("reasoning_content") ?: delta.opt("reasoning")
-                    if (reasoning is String && reasoning.isNotEmpty()) emit(StreamEvent.Reasoning(reasoning))
 
                     // Tool calls (streamed function-call deltas). Arguments
                     // arrive FRAGMENTED across deltas — accumulate them and
