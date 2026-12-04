@@ -110,10 +110,18 @@ class TaskRunnerService : Service() {
                 com.taboia872.androidassist.i18n.Strings.taskDefaultContext
             )
         }
+        // The language instruction is appended by the APP, in the language
+        // of the app: the task has no user message, so the model has no
+        // "user's language" to follow and falls back to the system prompt
+        // (English) — the answer came out in English even with the
+        // instructions written in Portuguese (user report).
+        val languageRule = com.taboia872.androidassist.i18n.Strings.t(
+            com.taboia872.androidassist.i18n.Strings.taskAnswerLanguage
+        )
         val fullPrompt = if (context.isBlank()) {
-            task.prompt
+            languageRule + "\n\n" + task.prompt
         } else {
-            context + "\n\n" + task.prompt
+            context + "\n\n" + languageRule + "\n\n" + task.prompt
         }
         session.send(
             fullPrompt,
@@ -167,6 +175,12 @@ class TaskRunnerService : Service() {
     /**
      * Speaks the answer with the TTS engine (the same one the chat
      * uses): the persona's voice when the task has a persona.
+     *
+     * When the voice server FAILS, the app says a GENERIC sentence instead
+     * of reading the error message (the user asked for it): the raw error
+     * ("FishAudio HTTP 401…") is noise for a listener, and the result is
+     * still in the notification. The fallback uses the SYSTEM engine, which
+     * does not depend on the server that just failed.
      */
     private suspend fun speakAnswer(
         cfg: com.taboia872.androidassist.settings.AppConfig,
@@ -174,7 +188,7 @@ class TaskRunnerService : Service() {
     ) {
         val spoken = text.replace(Regex("[*#`_~]"), "").trim()
         if (spoken.isBlank()) return
-        try {
+        val ok = try {
             when (cfg.ttsMethod) {
                 "fish" -> com.taboia872.androidassist.tts.FishTts.speak(spoken)
                 else -> {
@@ -182,6 +196,18 @@ class TaskRunnerService : Service() {
                     com.taboia872.androidassist.tts.TtsManager.speak(spoken)
                 }
             }
+        } catch (e: Exception) {
+            false
+        }
+        if (ok) return
+        // The voice server failed: say the generic sentence (system voice).
+        try {
+            com.taboia872.androidassist.tts.TtsManager.applyLanguage(cfg.ttsLanguage)
+            com.taboia872.androidassist.tts.TtsManager.speak(
+                com.taboia872.androidassist.i18n.Strings.t(
+                    com.taboia872.androidassist.i18n.Strings.taskSpeakFailed
+                )
+            )
         } catch (e: Exception) {
         }
     }

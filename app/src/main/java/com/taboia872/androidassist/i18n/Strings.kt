@@ -284,6 +284,10 @@ object Strings {
             "out loud (if the read-aloud option is enabled, answer like a " +
             "conversation between two people)."
     const val taskContextHint = "The model reads this before the task. The default tells it the answer is automatic, not a live chat."
+    const val taskAnswerLanguage =
+        "Answer in the same language as these instructions. Do not use another language."
+    const val taskSpeakFailed =
+        "I could not read the answer aloud, but the result is in the notification."
     const val taskSpeak = "Read the answer aloud"
     const val taskSpeakHint = "The voice engine reads the answer when the task runs."
     const val ok = "OK"
@@ -699,6 +703,10 @@ object Strings {
                 "ser lida em voz alta (caso a opção de leitura em voz alta esteja " +
                 "habilitada responda como um dialogo entre duas pessoas)."
         taskContextHint -> "O modelo lê isso antes da tarefa. O padrão avisa que a resposta é automática, não uma conversa ao vivo."
+        taskAnswerLanguage ->
+            "Responda no mesmo idioma destas instruções. Não use outro idioma."
+        taskSpeakFailed ->
+            "Não consegui ler a resposta em voz alta, mas o resultado está na notificação."
         taskSpeak -> "Ler a resposta em voz alta"
         taskSpeakHint -> "O motor de voz lê a resposta quando a tarefa roda."
         ok -> "OK"
