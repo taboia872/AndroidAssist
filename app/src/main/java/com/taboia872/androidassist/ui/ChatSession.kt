@@ -620,19 +620,32 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
                 notifyAnswered()
             }
 
-            // Speak the FINAL answer block only.
-            val lastMsg = messages.lastOrNull { it.role == "assistant" }
-            val lastAnswer = lastMsg?.blocks?.lastOrNull { it.kind == "answer" }?.text
-            if (!lastAnswer.isNullOrBlank() &&
-                !lastAnswer.startsWith("\u26a0\ufe0f") &&
+            // Speak EVERY answer block of the turn, in order.
+            //
+            // It used to speak only the LAST one: a turn with "thought ->
+            // answered -> used a tool -> thought -> answered" has TWO answer
+            // blocks, and the user heard only the final one — the answer
+            // given BEFORE the tool was lost and the speech had no context
+            // (user report). The error blocks (the ones that start with the
+            // warning sign) are left out: they are not something to read
+            // aloud.
+            val turnMsg = messages.lastOrNull { it.role == "assistant" }
+            val spokenAnswer: String = turnMsg?.blocks
+                ?.filter { it.kind == "answer" && !it.text.startsWith("\u26a0\ufe0f") }
+                ?.map { it.text.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.joinToString(". ")
+                ?.trim()
+                ?: ""
+            if (spokenAnswer.isNotBlank() &&
                 !suppressTts &&
                 AppSettings.config.value.ttsEnabled
             ) {
                 when (AppSettings.config.value.ttsMethod) {
-                    "fish" -> scope.launch { FishTts.speak(lastAnswer) }
+                    "fish" -> scope.launch { FishTts.speak(spokenAnswer) }
                     else -> {
                         TtsManager.applyLanguage(AppSettings.config.value.ttsLanguage)
-                        TtsManager.speak(lastAnswer)
+                        TtsManager.speak(spokenAnswer)
                     }
                 }
             }
