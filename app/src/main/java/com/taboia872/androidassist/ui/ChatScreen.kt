@@ -108,15 +108,22 @@ fun ChatScreen(
     // App-scoped session: streaming and the end-of-turn save survive
     // navigation (Settings/History) and backgrounding.
     val session = ChatSessions.main
-    // Browser-style: the top bar hides when the chat scrolls DOWN and comes
-    // back when you scroll up (enterAlways).
+    // Browser-style: the top bar hides when the chat scrolls DOWN.
+    //
+    // It is `exitUntilCollapsed` and NOT `enterAlways`: the `enterAlways`
+    // behavior of the Material3 CONSUMES the Y delta of the first drag in
+    // the direction that collapses the bar (dragging UP = scrolling down
+    // the conversation, exactly the gesture to reach the end of the chat).
+    // The first flick moved the list a little and stopped; repeating it
+    // moved a little more (user report). `exitUntilCollapsed` collapses
+    // the bar but never expands it back, so no drag is ever stolen.
     //
     // With NO chat started there is nothing to scroll, so the bar must NOT
     // collapse (user request): canScroll gates the whole nested-scroll
     // handling. The lambda reads the live message list, so the bar starts
     // collapsing the moment the first message arrives.
     val topBarState = rememberTopAppBarState()
-    val topBarBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(
+    val topBarBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
         state = topBarState,
         canScroll = remember(session) { { session.messages.isNotEmpty() } }
     )
@@ -140,7 +147,18 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    // Auto-scroll only until the user scrolls manually: streaming keeps
+    // The collapsed top bar comes BACK when the user reaches the top of the
+    // conversation (the `exitUntilCollapsed` behavior never expands it on
+    // its own). Watching the first visible item is enough: the bar is
+    // restored the moment the first message is on screen again.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }.collect { idx ->
+            if (idx == 0 && topBarState.heightOffset != 0f) {
+                topBarState.heightOffset = 0f
+                topBarState.contentOffset = 0f
+            }
+        }
+    }
 
     // ---- the "+" menu (attach, web search, tools) ----
     var showToolsMenu by remember { mutableStateOf(false) }
