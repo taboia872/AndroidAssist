@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import com.mikepenz.markdown.compose.LocalMarkdownTypography
@@ -55,6 +56,8 @@ import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.taboia872.androidassist.i18n.Strings
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.getTextInNode
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.MarkdownParser
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -78,26 +81,42 @@ fun MarkdownText(
     val linkHandler = remember { ReferenceLinkHandlerImpl() }
     // Darker block tint than the bubble surface so tables/code stand out
     val blockBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-
-    Markdown(
-        content = text,
-        components = markdownComponents(
+    // The FLAVOUR and the PARSER must be remembered: the library uses them
+    // as the keys of its own `remember`, so a new parser instance (the
+    // default argument of `Markdown(...)` creates one on EVERY
+    // recomposition) invalidated the parsed tree and forced an ASYNC
+    // re-parse — the message blinked (disappeared and came back) whenever
+    // the screen recomposed (e.g. toggling the read-aloud button).
+    val flavour = remember { GFMFlavourDescriptor() }
+    val parser = remember(flavour) { MarkdownParser(flavour) }
+    // The base style is read OUTSIDE the remember: the lambda of a
+    // remember is not @Composable, so a CompositionLocal cannot be read
+    // inside it.
+    val tableTextStyle = LocalTextStyle.current.copy(color = color)
+    // The components are remembered too: they hold the lambdas of the
+    // custom renderers and a new instance makes the library re-render.
+    val components = remember(codeBackground, color, linkColor, tableTextStyle) {
+        markdownComponents(
             codeFence = { state: MarkdownComponentModel ->
                 CopyableCodeFence(state.content, state.node)
             },
-            // The library gives every column the same width and cuts
-            // the text with an ellipsis; the tables of the app follow
-            // the content of each column.
             table = { state: MarkdownComponentModel ->
                 MarkdownTableFromNode(
                     state.content,
                     state.node,
-                    LocalTextStyle.current.copy(color = color),
+                    tableTextStyle,
                     linkColor,
                     blockBg
                 )
             }
-        ),
+        )
+    }
+
+    Markdown(
+        content = text,
+        parser = parser,
+        flavour = flavour,
+        components = components,
         colors = markdownColor(
             text = color,
             codeBackground = blockBg,
@@ -116,7 +135,11 @@ fun MarkdownText(
             paragraph = MaterialTheme.typography.bodyLarge
         ),
         modifier = modifier.fillMaxWidth(),
-        referenceLinkHandler = linkHandler
+        referenceLinkHandler = linkHandler,
+        // Keep the PREVIOUS content visible while the new one is parsed:
+        // without it the library goes to the Loading state (an empty box)
+        // and the message blinks.
+        retainState = true
     )
 }
 
@@ -228,17 +251,21 @@ fun MarkdownTextStreaming(
 }
 
 /**
- * The column weights, from the CONTENT.
+ * The width of every column, from the CONTENT.
  *
  * The library (and the first version of this block) gave every column
  * the SAME width: a 2-digit track number took a third of the screen
  * while the title — the column the user actually reads — was squeezed
  * and truncated. The width now follows the longest cell of the column.
+ *
+ * It is a FIXED width in dp, not a weight: the table sits inside a
+ * `horizontalScroll`, where a weighted Row collapses every column to
+ * zero width (the grey box with no text).
  */
-private fun columnWeights(rows: List<List<String>>): List<Float> {
+private fun columnWidthsDp(rows: List<List<String>>): List<Dp> {
     if (rows.isEmpty()) return emptyList()
     val columns = rows.maxOf { it.size }
-    val weights = ArrayList<Float>(columns)
+    val widths = ArrayList<Dp>(columns)
     for (c in 0 until columns) {
         var maxLen = 0
         for (row in rows) {
@@ -248,12 +275,24 @@ private fun columnWeights(rows: List<List<String>>): List<Float> {
         // Narrow columns stay narrow, but never narrower than a number
         // plus a padding; long ones are capped so one verbose column
         // does not eat the whole table.
-        weights.add(maxLen.coerceIn(3, 40).toFloat())
+        widths.add((maxLen.coerceIn(3, 40) * 9 + 16).dp)
     }
-    return weights
+    return widths
 }
 
-/** GFM table -> real grid: bold header + divider, columns by content. */
+/**
+ * GFM table -> real grid: bold header + divider, columns by content.
+ *
+ * THE COLUMN WIDTH CANNOT COME FROM `Modifier.weight()`: the table lives
+ * inside a `horizontalScroll`, so the Row gets `maxWidth = Infinity` and
+ * the Compose Row measure collapses every weighted child to ZERO width
+ * (`targetSpace = mainAxisMin = 0` -> `weightUnitSpace = 0`). The result
+ * was a grey box with no text at all (user report).
+ *
+ * The width of each column is therefore computed from the CONTENT and
+ * applied as a FIXED width (`Modifier.width`), which the scroll can pan
+ * when the table is wider than the screen.
+ */
 @Composable
 private fun TableBlock(
     rows: List<List<String>>,
@@ -263,8 +302,8 @@ private fun TableBlock(
 ) {
     val header = rows.first()
     val body = rows.drop(1)
-    val colCount = header.size
-    val weights = remember(rows) { columnWeights(rows) }
+    // Width of every column, in dp, from the longest cell it holds.
+    val widths = remember(rows) { columnWidthsDp(rows) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -280,7 +319,7 @@ private fun TableBlock(
                         inlineFormatted(cell.trim(), baseStyle, linkColor, codeBackground),
                         style = baseStyle.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier
-                            .weight(weights.getOrElse(idx) { 1f })
+                            .width(widths.getOrElse(idx) { 80.dp })
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
@@ -298,7 +337,7 @@ private fun TableBlock(
                             inlineFormatted(cell.trim(), baseStyle, linkColor, codeBackground),
                             style = baseStyle,
                             modifier = Modifier
-                                .weight(weights.getOrElse(idx) { 1f })
+                                .width(widths.getOrElse(idx) { 80.dp })
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
