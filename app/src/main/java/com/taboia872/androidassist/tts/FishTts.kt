@@ -188,7 +188,13 @@ object FishTts {
                     conn.disconnect()
 
                     KeyRotation.markUsed("fish", idx, strategy)
-                    play(outFile)
+                    // Already speaking? The file waits in the queue instead
+                    // of killing the audio that is playing.
+                    if (player != null) {
+                        pending.addLast(outFile)
+                    } else {
+                        play(outFile)
+                    }
                     return@withContext true
                 } catch (e: KeyRotation.KeyRejected) {
                     lastErr = e
@@ -212,6 +218,15 @@ object FishTts {
         }
     }
 
+    /**
+     * The audio files waiting to be played. The chat speaks each answer
+     * block as it is ready, and the blocks of the same turn must be read
+     * one after the other — without the queue, the second call would kill
+     * the audio that was still playing.
+     */
+    private val pending = ArrayDeque<File>()
+
+    /** Play the file, then the ones that piled up meanwhile. */
     private fun play(file: File) {
         stop()
         player = MediaPlayer().apply {
@@ -225,6 +240,8 @@ object FishTts {
                 it.release()
                 player = null
                 file.delete()
+                // The next file of the queue starts now.
+                pending.removeFirstOrNull()?.let { next -> play(next) }
             }
             setOnErrorListener { mp, what, extra ->
                 _state.value = TtsManager.TtsState.Failed("Playback error $what/$extra")
@@ -238,6 +255,9 @@ object FishTts {
     }
 
     fun stop() {
+        // The queue dies with the current audio: stopping the speech means
+        // stopping EVERYTHING that was about to be said.
+        pending.clear()
         player?.let {
             try {
                 if (it.isPlaying) it.stop()

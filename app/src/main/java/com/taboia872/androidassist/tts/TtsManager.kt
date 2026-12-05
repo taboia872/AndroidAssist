@@ -77,8 +77,13 @@ object TtsManager {
     /**
      * Speak text. Markdown noise is stripped so the engine reads clean
      * prose (pipes, asterisks, fences would be spoken literally).
+     *
+     * [queue] adds the text to the queue instead of cutting whatever is
+     * being spoken (`QUEUE_FLUSH`). The chat speaks each answer block as
+     * it is ready, and the blocks of the same turn must be read one after
+     * the other — flushing would cut the first one off.
      */
-    fun speak(text: String, utteranceId: String = "answer"): Boolean {
+    fun speak(text: String, utteranceId: String = "answer", queue: Boolean = false): Boolean {
         val engine = tts ?: run {
             _state.value = TtsState.Failed("TTS not initialized")
             return false
@@ -110,7 +115,8 @@ object TtsManager {
             }
         })
 
-        val result = engine.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        val queueMode = if (queue) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
+        val result = engine.speak(clean, queueMode, null, utteranceId)
         if (result != TextToSpeech.SUCCESS) {
             _state.value = TtsState.Failed("Engine rejected the speech request ($result)")
             return false
