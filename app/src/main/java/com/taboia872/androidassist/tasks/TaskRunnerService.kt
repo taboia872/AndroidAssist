@@ -110,18 +110,10 @@ class TaskRunnerService : Service() {
                 com.taboia872.androidassist.i18n.Strings.taskDefaultContext
             )
         }
-        // The language instruction is appended by the APP, in the language
-        // of the app: the task has no user message, so the model has no
-        // "user's language" to follow and falls back to the system prompt
-        // (English) — the answer came out in English even with the
-        // instructions written in Portuguese (user report).
-        val languageRule = com.taboia872.androidassist.i18n.Strings.t(
-            com.taboia872.androidassist.i18n.Strings.taskAnswerLanguage
-        )
         val fullPrompt = if (context.isBlank()) {
-            languageRule + "\n\n" + task.prompt
+            task.prompt
         } else {
-            context + "\n\n" + languageRule + "\n\n" + task.prompt
+            context + "\n\n" + task.prompt
         }
         session.send(
             fullPrompt,
