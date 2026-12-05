@@ -16,6 +16,42 @@ import java.net.URLEncoder
  */
 object SearchEngines {
 
+    /**
+     * The minimum interval between two searches of the SAME engine.
+     *
+     * DuckDuckGo scrapes by IP reputation: two or three searches in a row
+     * (the model refining a query) trip the HTTP 202 anomaly page and the
+     * search comes back EMPTY — the model then has nothing to answer with
+     * (user report).
+     *
+     * The wait happens INSIDE the tool (the model already asked), so the UI
+     * never freezes and the model is not asked to "try again": it just gets
+     * the answer a moment later.
+     *
+     * The other engines have an API key and a published quota — they are
+     * left alone.
+     */
+    private val MIN_INTERVAL_MS = mapOf(
+        "duckduckgo" to 4_000L
+    )
+
+    /** Last search time per engine (monotonic clock, in ms). */
+    private val lastSearchAt = HashMap<String, Long>()
+
+    /**
+     * Wait until the engine may be used again (if its interval passed).
+     * Returns the delay it applied, in ms.
+     */
+    private suspend fun awaitTurnaround(engineId: String): Long {
+        val minGap = MIN_INTERVAL_MS[engineId] ?: return 0L
+        val last = lastSearchAt[engineId] ?: return 0L
+        val elapsed = System.currentTimeMillis() - last
+        val wait = minGap - elapsed
+        if (wait <= 0L) return 0L
+        kotlinx.coroutines.delay(wait)
+        return wait
+    }
+
     data class EngineInfo(
         val id: String,
         val name: String,
@@ -68,8 +104,11 @@ object SearchEngines {
     suspend fun search(query: String): SearchOutcome {
         val cfg = AppSettings.config.value
         val count = cfg.searchResultCount.coerceIn(1, 10)
+        val engineId = cfg.searchEngine
+        // Hold the engine for its minimum interval BEFORE the request.
+        awaitTurnaround(engineId)
         return try {
-            when (cfg.searchEngine) {
+            val outcome = when (engineId) {
                 "parallel" -> parallelSearch(query, count)
                 "brave" -> withKeyRotation("brave") { braveSearch(query, count, it) }
                 "exa" -> withKeyRotation("exa") { exaSearch(query, count, it) }
@@ -77,7 +116,12 @@ object SearchEngines {
                 "jina" -> withKeyRotation("jina") { jinaSearch(query, count, it) }
                 else -> DuckDuckGo.search(query, count)
             }
+            // The clock starts when the request LEAVES, so the gap is
+            // between two requests (not request + processing).
+            lastSearchAt[engineId] = System.currentTimeMillis()
+            outcome
         } catch (e: Exception) {
+            lastSearchAt[engineId] = System.currentTimeMillis()
             SearchOutcome.Failed(e.message ?: "search failed")
         }
     }
