@@ -320,13 +320,25 @@ private fun TableBlock(
                     )
                 }
             }
+            // The divider needs CONTRAST against the table background: the
+            // `outline` color (a light grey in the light theme) vanished
+            // into the table surface and the rows looked borderless (user
+            // report). The color of the text itself always contrasts.
+            val lineColor = baseStyle.color.copy(alpha = 0.35f)
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 2.dp),
                 thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                color = lineColor
             )
-            // body
-            body.forEach { row ->
+            // body — a line between the rows, so the grid can be read
+            body.forEachIndexed { rowIdx, row ->
+                if (rowIdx > 0) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 2.dp),
+                        thickness = 1.dp,
+                        color = lineColor.copy(alpha = 0.18f)
+                    )
+                }
                 Row {
                     row.forEachIndexed { idx, cell ->
                         Text(
