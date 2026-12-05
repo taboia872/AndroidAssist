@@ -132,7 +132,16 @@ data class ChatMessage(
     val role: String,
     val blocks: List<ChatBlock>,
     /** Attached image (JPEG base64) shown in the bubble and sent to vision models. */
-    val imageBase64: String? = null
+    val imageBase64: String? = null,
+    /**
+     * A stable identity for this message.
+     *
+     * The LazyColumn of the chat uses it as the `key` of its items. Without
+     * a key, the Compose reconciles the list by INDEX: every token of the
+     * stream rebuilds the list and the fling gets interrupted (the chat
+     * "reloaded itself" and would not reach the end).
+     */
+    val uid: String = UUID.randomUUID().toString()
 ) {
     /** Flat answer text (LLM history). */
     val answerText: String
@@ -620,35 +629,10 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
                 notifyAnswered()
             }
 
-            // Speak EVERY answer block of the turn, in order.
-            //
-            // It used to speak only the LAST one: a turn with "thought ->
-            // answered -> used a tool -> thought -> answered" has TWO answer
-            // blocks, and the user heard only the final one — the answer
-            // given BEFORE the tool was lost and the speech had no context
-            // (user report). The error blocks (the ones that start with the
-            // warning sign) are left out: they are not something to read
-            // aloud.
-            val turnMsg = messages.lastOrNull { it.role == "assistant" }
-            val spokenAnswer: String = turnMsg?.blocks
-                ?.filter { it.kind == "answer" && !it.text.startsWith("\u26a0\ufe0f") }
-                ?.map { it.text.trim() }
-                ?.filter { it.isNotBlank() }
-                ?.joinToString(". ")
-                ?.trim()
-                ?: ""
-            if (spokenAnswer.isNotBlank() &&
-                !suppressTts &&
-                AppSettings.config.value.ttsEnabled
-            ) {
-                when (AppSettings.config.value.ttsMethod) {
-                    "fish" -> scope.launch { FishTts.speak(spokenAnswer) }
-                    else -> {
-                        TtsManager.applyLanguage(AppSettings.config.value.ttsLanguage)
-                        TtsManager.speak(spokenAnswer)
-                    }
-                }
-            }
+            // The speech happens PER ROUND (see `speakAnswerNow`), so the
+            // voice follows the answer while the model is still working.
+            // Nothing is spoken here — the last round already spoke its
+            // own answer, and speaking again would repeat it.
 
             // Auto-save the finished exchange.
             //
@@ -691,6 +675,36 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
     }
 
     // ------------------------------------------------------------ internals
+
+    /**
+     * Speak an answer block AS SOON as it is complete.
+     *
+     * The speech used to wait for the end of the turn: with a model that
+     * searched, answered, thought again, searched and answered, the user
+     * heard nothing until the model was completely done (user report).
+     * Now each round speaks its own answer, so the voice walks along with
+     * the conversation instead of arriving all at once at the end.
+     *
+     * The blocks are spoken in QUEUE (QUEUE_ADD / the FishAudio file
+     * queue): a flush would CUT the audio that was still playing, and the
+     * user would hear only the last block.
+     */
+    private suspend fun speakAnswerNow(text: String) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        if (clean.startsWith("\u26a0\ufe0f")) return  // error block
+        if (suppressTts) return
+        if (!AppSettings.config.value.ttsEnabled) return
+        when (AppSettings.config.value.ttsMethod) {
+            "fish" -> FishTts.speak(clean)
+            else -> {
+                TtsManager.applyLanguage(AppSettings.config.value.ttsLanguage)
+                // QUEUE_ADD: the blocks of the same turn are read one after
+                // the other — flushing would cut the first one off.
+                TtsManager.speak(clean, queue = true)
+            }
+        }
+    }
 
     /** Tool call captured by the last streamRound: (id, name, args JSON). */
     private var pendingToolId = ""
@@ -776,6 +790,11 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
             }
         }
         pendingToolCalls = calls
+        // The answer of THIS round is complete: speak it NOW, so the voice
+        // walks along with the conversation instead of arriving all at once
+        // when the model is done (user request). The next round's answer
+        // will be spoken when IT finishes.
+        speakAnswerNow(roundAnswer)
         return callId
     }
 

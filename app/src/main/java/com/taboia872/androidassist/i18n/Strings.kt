@@ -118,6 +118,7 @@ object Strings {
     const val defaultAssistantOk = "Default assistant"
     const val defaultAssistantOkSub = "AndroidAssist answers the assistant gesture ✓"
     const val appLanguage = "App language"
+    const val jumpToEnd = "Jump to the end of the chat"
 
     // ---- full coverage (pente fino) ----
     const val remove = "Remove"
@@ -282,10 +283,8 @@ object Strings {
         "This is a scheduled task, started automatically. Your answer will be " +
             "shown in a notification, saved in the chat history, and may be read " +
             "out loud (if the read-aloud option is enabled, answer like a " +
-            "conversation between two people)."
+            "personal message to the user)."
     const val taskContextHint = "The model reads this before the task. The default tells it the answer is automatic, not a live chat."
-    const val taskAnswerLanguage =
-        "Answer in the same language as these instructions. Do not use another language."
     const val taskSpeakFailed =
         "I could not read the answer aloud, but the result is in the notification."
     const val taskSpeak = "Read the answer aloud"
@@ -538,6 +537,7 @@ object Strings {
         defaultAssistantOk -> "Assistente padrão"
         defaultAssistantOkSub -> "O AndroidAssist responde ao gesto de assistente ✓"
         appLanguage -> "Idioma do app"
+        jumpToEnd -> "Ir para o fim do chat"
 
         remove -> "Remover"
         keySaved -> "chave salva"
@@ -701,10 +701,8 @@ object Strings {
             "Esta é uma tarefa programada e iniciada automaticamente. Sua resposta " +
                 "será exibida em uma notificação, salva no histórico do chat e pode " +
                 "ser lida em voz alta (caso a opção de leitura em voz alta esteja " +
-                "habilitada responda como um dialogo entre duas pessoas)."
+                "habilitada responda como uma mensagem pessoal para o usuário)."
         taskContextHint -> "O modelo lê isso antes da tarefa. O padrão avisa que a resposta é automática, não uma conversa ao vivo."
-        taskAnswerLanguage ->
-            "Responda no mesmo idioma destas instruções. Não use outro idioma."
         taskSpeakFailed ->
             "Não consegui ler a resposta em voz alta, mas o resultado está na notificação."
         taskSpeak -> "Ler a resposta em voz alta"

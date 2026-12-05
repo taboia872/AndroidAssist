@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
@@ -537,6 +539,19 @@ fun ChatScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            // The "jump to the end" button: it appears only when there is
+            // content BELOW (the user is not at the end of the chat) and
+            // scrolls to the sentinel — the exact bottom, whatever the
+            // height of the last bubble.
+            var showJumpToEnd by remember { mutableStateOf(false) }
+            LaunchedEffect(listState) {
+                snapshotFlow {
+                    val layout = listState.layoutInfo
+                    val last = layout.totalItemsCount - 1
+                    last >= 0 && listState.firstVisibleItemIndex < last
+                }.collect { showJumpToEnd = it }
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -544,7 +559,11 @@ fun ChatScreen(
                     .padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(session.messages) { msg ->
+                // The KEY is the stable identity of the message: without it
+                // the Compose reconciles by index and the list rebuilds
+                // itself under the finger on every streamed token (the chat
+                // "reloaded" and the fling never reached the end).
+                items(session.messages, key = { it.uid }) { msg ->
                     MessageBubble(msg, onImageClick = { img -> viewerImage = img })
                 }
                 if (listening) {
@@ -571,6 +590,26 @@ fun ChatScreen(
                 item { Spacer(Modifier.height(1.dp)) }
             }
 
+            // The floating button: bottom-right corner of the message area.
+            if (showJumpToEnd) {
+                FilledTonalIconButton(
+                    onClick = {
+                        scope.launch {
+                            val last = listState.layoutInfo.totalItemsCount - 1
+                            if (last >= 0) listState.animateScrollToItem(last)
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                ) {
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = Strings.t(Strings.jumpToEnd),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
 
             viewerImage?.let { img ->
                 ImageViewerDialog(imageBase64 = img, onDismiss = { viewerImage = null })
