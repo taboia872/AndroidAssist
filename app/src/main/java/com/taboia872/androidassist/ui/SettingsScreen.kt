@@ -3359,6 +3359,7 @@ private fun ImageModelDialog(
     )
 }
 
+@Composable
 private fun SearchEngineDialog(
     currentEngine: String,
     onEngineSelected: (String) -> Unit,

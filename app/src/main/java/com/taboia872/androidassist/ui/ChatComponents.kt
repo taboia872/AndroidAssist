@@ -364,8 +364,6 @@ fun ToolBlock(text: String, detail: String = "") {
     }
 }
 
-/** Fullscreen image viewer (click attached image to open, tap to close). */
-@Composable
 /**
  * The image the assistant generated.
  *
@@ -410,6 +408,8 @@ private fun GeneratedImageBlock(imageBase64: String, onImageClick: (String) -> U
     }
 }
 
+/** Fullscreen image viewer (click attached image to open, tap to close). */
+@Composable
 fun ImageViewerDialog(imageBase64: String, onDismiss: () -> Unit) {
     val bmp = remember(imageBase64) {
         try {

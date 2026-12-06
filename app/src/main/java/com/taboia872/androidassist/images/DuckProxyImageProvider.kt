@@ -55,21 +55,26 @@ class DuckProxyImageProvider : ImageProvider {
             }
 
             val payload = JSONObject(text)
-            val data = payload.optJSONArray("data") ?: JSONObject.NULL
-            if (data.length() == 0) {
+            val data = payload.optJSONArray("data")
+            if (data == null || data.length() == 0) {
                 throw ImageProviderException("The DuckProxy returned no image.")
             }
-            val first = data.optJSONObject(0) ?: JSONObject.NULL
+            val first = data.optJSONObject(0)
+            if (first == null) {
+                throw ImageProviderException("The DuckProxy returned no image data.")
+            }
             val b64 = first.optString("b64_json", "")
             if (b64.isBlank()) {
                 throw ImageProviderException("The DuckProxy returned no image data.")
             }
 
+            val revised = first.optString("revised_prompt", "")
+            val shape = first.optString("size", "")
             ImageResult(
                 base64 = b64,
                 mime = "image/jpeg",
-                revisedPrompt = first.optString("revised_prompt", "").ifBlank { null },
-                size = first.optString("size", "").ifBlank { null }
+                revisedPrompt = if (revised.isBlank()) null else revised,
+                size = if (shape.isBlank()) null else shape
             )
         } finally {
             try { conn.disconnect() } catch (e: Exception) { }

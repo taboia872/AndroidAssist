@@ -76,15 +76,15 @@ class GeminiImageProvider : ImageProvider {
             }
 
             val payload = JSONObject(text)
-            val message = payload.optJSONArray("choices")?.optJSONObject(0)
-                ?.optJSONObject("message")
+            val choices = payload.optJSONArray("choices")
+            val message = choices?.optJSONObject(0)?.optJSONObject("message")
             val images = message?.optJSONArray("images")
             if (images == null || images.length() == 0) {
                 throw ImageProviderException("Gemini returned no image.")
             }
 
-            val url = images.optJSONObject(0)?.optJSONObject("image_url")
-                ?.optString("url", "").orEmpty()
+            val imageUrl = images.optJSONObject(0)?.optJSONObject("image_url")
+            val url = imageUrl?.optString("url", "").orEmpty()
             if (url.isBlank()) {
                 throw ImageProviderException("Gemini returned no image data.")
             }
