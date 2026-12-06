@@ -3239,8 +3239,6 @@ private fun VoiceRow(
     )
 }
 
-/** Web search engine picker with per-engine privacy notes. */
-@Composable
 /**
  * The provider of the images.
  *
@@ -3359,6 +3357,7 @@ private fun ImageModelDialog(
     )
 }
 
+/** Web search engine picker with per-engine privacy notes. */
 @Composable
 private fun SearchEngineDialog(
     currentEngine: String,
