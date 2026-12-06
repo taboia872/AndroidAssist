@@ -150,6 +150,15 @@ data class AppConfig(
     /** Saved custom endpoints: JSON array of {id,name,baseUrl} */
     val customEndpoints: String = "[]",
     /**
+     * The provider that generates the images ("duckproxy", "gemini").
+     *
+     * The CHAT model chooses the tool `generate_image`; this is the
+     * provider behind it when the model does not ask for a specific one.
+     */
+    val imageProviderId: String = "duckproxy",
+    /** The image model of the provider, when the provider has more than one. */
+    val imageModel: String = "",
+    /**
      * The WORKSPACE folder the user pointed at (SAF tree URI, e.g.
      * content://com.android.externalstorage.documents/tree/primary%3ADownload).
      * Empty = no folder chosen (the file tools then refuse to run).
@@ -327,6 +336,8 @@ object AppSettings {
     private const val K_ACCENT_COLOR = "accent_color"
     private const val K_FISH_FAVORITES = "fish_favorites"
     private const val K_CUSTOM_ENDPOINTS = "custom_endpoints"
+    private const val K_IMAGE_PROVIDER = "image_provider"
+    private const val K_IMAGE_MODEL = "image_model"
     private const val K_WORKSPACE_FOLDER = "workspace_folder_uri"
     private const val K_SHOW_REPLY_IN_NOTIFICATION = "show_reply_in_notification"
     private const val K_LAST_CLOUD_MODEL = "last_cloud_model"
@@ -457,6 +468,8 @@ object AppSettings {
             accentColor = p.getString(K_ACCENT_COLOR, "") ?: "",
             fishFavorites = p.getString(K_FISH_FAVORITES, "[]") ?: "[]",
             customEndpoints = p.getString(K_CUSTOM_ENDPOINTS, "[]") ?: "[]",
+            imageProviderId = p.getString(K_IMAGE_PROVIDER, "duckproxy") ?: "duckproxy",
+            imageModel = p.getString(K_IMAGE_MODEL, "") ?: "",
             workspaceFolderUri = p.getString(K_WORKSPACE_FOLDER, "") ?: "",
             showReplyInNotification = p.getBoolean(K_SHOW_REPLY_IN_NOTIFICATION, false),
             lastCloudModel = p.getString(K_LAST_CLOUD_MODEL, "") ?: "",
@@ -507,6 +520,8 @@ object AppSettings {
             .putString(K_ACCENT_COLOR, next.accentColor)
             .putString(K_FISH_FAVORITES, next.fishFavorites)
             .putString(K_CUSTOM_ENDPOINTS, next.customEndpoints)
+            .putString(K_IMAGE_PROVIDER, next.imageProviderId)
+            .putString(K_IMAGE_MODEL, next.imageModel)
             .putString(K_WORKSPACE_FOLDER, next.workspaceFolderUri)
             .putBoolean(K_SHOW_REPLY_IN_NOTIFICATION, next.showReplyInNotification)
             .putString(K_LAST_CLOUD_MODEL, next.lastCloudModel)
@@ -760,6 +775,31 @@ object AppSettings {
 
     /** ALL keys saved for one slot (provider id, "groq", "fish", ...). */
     fun keysFor(slot: String): List<String> = _config.value.apiKeys[slot] ?: emptyList()
+
+    /** The provider that generates the images. */
+    val imageProviderId: String get() = _config.value.imageProviderId
+
+    /** The image model of the provider (empty = the default of the provider). */
+    val imageModel: String get() = _config.value.imageModel
+
+    /**
+     * The base URL of the DuckProxy for the images.
+     *
+     * The DuckProxy is a local service on the phone: it is the base URL of
+     * the chat provider when the chat talks to it, and the default one
+     * otherwise.
+     */
+    fun duckProxyBaseUrl(): String {
+        val cfg = _config.value
+        return if (cfg.providerId == LlmProviders.DUCKPROXY.id && cfg.baseUrl.isNotBlank()) {
+            cfg.baseUrl.trimEnd('/')
+        } else {
+            LlmProviders.DUCKPROXY.defaultBaseUrl.trimEnd('/')
+        }
+    }
+
+    /** The key of the Gemini image provider. */
+    fun geminiImageKey(): String = keysFor("gemini-image").firstOrNull().orEmpty()
 
     /** Add a key to a slot (duplicates are ignored). */
     fun addApiKey(slot: String, key: String) {

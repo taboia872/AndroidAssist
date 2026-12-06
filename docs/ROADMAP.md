@@ -50,6 +50,9 @@ O que **NÃO** existe ainda (verificado no código em 2026-11-16):
 | Página HTML gerada + link no chat | ❌ não existe (nenhum `WebView` no app) |
 | Modelo por tarefa / pipeline imagem→principal | ❌ não existe (`AppConfig` tem UM `model`) |
 | Tarefa agendada em forma de LISTA de tarefas | ❌ não existe (ideia do Juliano em 2026-12-02 — ver "Próximos passos") |
+| **Orquestrador**: o modelo principal usa modelos auxiliares para o que ele não faz | ❌ não existe (ideia do Juliano em 2026-12-05 — ver "(k)") |
+| Tools de imagem executadas em PARALELO (várias de uma vez) | ❌ não existe (o loop de tools roda em SÉRIE — o `streamRound` chama uma tool por vez) |
+| Endpoint HTTP do app para servir as capacidades a OUTROS consumidores | ❌ não existe (a interface interna `ImageProvider` é o ponto de extensão; o endpoint é o degrau seguinte) |
 | Leitura de tela do dispositivo | ❌ não existe (pesquisa em `docs/PROACTIVITY.md`: notificação + usage-stats são o caminho barato; AccessibilityService é proibido pela Play para assistentes) |
 | Tocar mídia (música/arquivo/YouTube) | ❌ **REMOVIDO** (2026-11-19, por decisão do Juliano: o assistente não reproduz música) |
 | Enviar mensagem a contato específico | ❌ **REMOVIDO** (2026-12-02, junto com `share_text`, `open_app`, clipboard e mapas) |
@@ -68,6 +71,7 @@ O que **NÃO** existe ainda (verificado no código em 2026-11-16):
 | 6 | **(f) O modelo agenda as próprias tarefas** | médio | alto | ✅ **FEITO** (`977cc83` + `c97fa05`) |
 | 7 | **(g) Tarefa agendada em forma de LISTA** | médio | alto | ⬜ **IDEIA DO USUÁRIO** (2026-12-02) — a implementar |
 | 8 | (h) `modelVision` por tarefa | — | — | ⬜ pendente (depende de (c)) |
+| 9 | **(k) Orquestrador + geração de imagem** | alto | alto | 🟡 **PARCIAL** — a geração de imagem existe (tool `generate_image` + `ImageProvider`); o orquestrador em si é o degrau seguinte |
 
 ### Por que (a) e (e) juntas
 
@@ -242,6 +246,73 @@ O que isso muda:
   uma tarefa meio-feita ("faltou o item 3, retoma").
 
 **Não implementado** — só a ideia está registrada aqui.
+
+---
+
+## (k) Orquestrador + geração de imagem — 🟡 PARCIAL (2026-12-05)
+
+**A IDEA (do Juliano, 2026-12-05):** o app como uma inteligência que
+**entende o próprio aplicativo e o que tem em volta**, e usa **modelos
+auxiliares** para o que ela não consegue fazer sozinha — gerar um áudio que
+não sabe gerar, enxergar uma imagem que talvez não veja, criar um documento.
+"Uma inteligência artificial que utiliza outras inteligências artificiais
+para chegar num objetivo final pedido pelo usuário": é o **orquestrador**.
+
+E o orquestrador precisa poder **controlar os modelos auxiliares para fazer
+a tarefa em PARALELO**.
+
+### O que JÁ EXISTE (a primeira fatia)
+
+**Geração de imagem**, do jeito que o usuário pediu:
+
+- **Configurações › Ferramentas**: o **provedor de imagens** (Duck.ai pelo
+  DuckProxy, ou Gemini/Nano Banana), o **modelo** do provedor (quando ele
+  tem mais de um) e a **chave** do Gemini. A habilidade tem o seu interruptor
+  no chat (o "+"), como as outras.
+- **No chat**: o usuário pede ("cria uma imagem de…, formato tal"). O
+  **modelo do chat** é quem entende o pedido e **chama a tool
+  `generate_image`** com um prompt **já destilado** — só o que a imagem
+  precisa, sem a conversa, e sem dado pessoal que o usuário não pediu.
+  O usuário pode pedir "melhora esse prompt" ou "tira meu nome dele" e o
+  modelo do chat faz isso antes de chamar.
+- O **modelo da imagem pode ser escolhido pelo chat** (parâmetro opcional
+  `model` da tool); quando o chat não escolhe, vale o das Configurações.
+- A imagem aparece **na timeline** (bloco do tipo "image", clicável para
+  ampliar). O **modelo recebe só um texto curto** ("imagem gerada
+  (image/jpeg)"), porque os ~300 kB de base64 estourariam o histórico que o
+  app reenvia a cada turno.
+
+**A abstração que abre o caminho** — `images/ImageProvider.kt`: a interface
+que TODO provedor de imagem implementa. É o ponto de extensão do
+orquestrador: uma capacidade nova (áudio, visão, documentos) é uma
+interface nova no mesmo pacote, com a mesma forma.
+
+**O contrato é do APP, não do proxy**: o DuckProxy expõe o padrão OpenAI
+Images (`POST /v1/images/generations`) e o Gemini fala o padrão da
+compatibilidade OpenAI dele — o app não sabe qual dos dois respondeu.
+
+### O que FALTA (o orquestrador de verdade)
+
+| Degrau | O que é | Estado |
+|---|---|---|
+| 1 | A tool `generate_image` + a interface `ImageProvider` + os dois provedores | ✅ feito |
+| 2 | As tools independentes rodarem **em paralelo** (hoje o `streamRound` roda uma por vez) | ⬜ |
+| 3 | As outras capacidades (áudio, visão, documentos) como interfaces no mesmo pacote | ⬜ |
+| 4 | O endpoint HTTP do app, para outros consumidores (o Hermes, scripts) | ⬜ |
+
+**Por que o endpoint HTTP fica para o fim:** o app não tem servidor HTTP
+hoje (o `LocalServer.kt` é só um health check do llama.cpp). Criar bind de
+porta, lifecycle e superfície de segurança serve a um consumidor que ainda
+não existe. A **interface interna é o que o orquestrador precisa**, e ela já
+está no lugar.
+
+**O aviso do Gemini:** a compatibilidade OpenAI do Gemini **NÃO** serve o
+endpoint de imagens (404 "not supported for predict"), e o **plano grátis
+tem cota ZERO para os modelos de imagem** (o erro diz "limit: 0" e "retry
+in 17h52m"). A key funciona para texto; para imagem é preciso um plano
+pago. O caminho técnico do Gemini é o **chat/completions com
+`modalities: ["text","image"]**, e a imagem vem em
+`message.images[].image_url.url` como data URL.
 
 ---
 

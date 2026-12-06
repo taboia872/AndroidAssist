@@ -14,6 +14,7 @@ import com.taboia872.androidassist.storage.ChatStore
 import com.taboia872.androidassist.search.SearchEngines
 import com.taboia872.androidassist.search.SearchOutcome
 import com.taboia872.androidassist.memory.MemoryStore
+import com.taboia872.androidassist.images.ImageProviders
 import com.taboia872.androidassist.tools.DeviceTools
 import com.taboia872.androidassist.tools.ToolAbility
 import com.taboia872.androidassist.tts.TtsManager
@@ -571,6 +572,59 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
                             toolHeader = toolName
                             toolResult = "Cannot access memories in this context."
                             addBlock("tool", toolHeader, "")
+                        }
+                    } else if (toolName == "generate_image") {
+                        // IMAGE: the provider of the Settings does the work.
+                        // The image goes to the UI; the model gets a short
+                        // text (the base64 would blow up the history).
+                        val args = org.json.JSONObject(toolArgs.ifBlank { "{}" })
+                        val prompt = args.optString("prompt", "")
+                        val format = args.optString("format", "")
+                        val askedModel = args.optString("model", "")
+                        val provider = ImageProviders.currentProvider()
+                        toolHeader = "\ud83d\udcbe " + prompt.take(60)
+                        if (provider == null) {
+                            toolResult = "No image provider is configured."
+                            addBlock("tool", toolHeader, "")
+                        } else if (prompt.isBlank()) {
+                            toolResult = "The image prompt was empty."
+                            addBlock("tool", toolHeader, "")
+                        } else {
+                            val key = if (provider.requiresKey) {
+                                AppSettings.geminiImageKey()
+                            } else {
+                                ""
+                            }
+                            val outcome = try {
+                                withContext(Dispatchers.IO) {
+                                    provider.generate(
+                                        prompt = prompt,
+                                        size = format.ifBlank { null },
+                                        model = askedModel.ifBlank { AppSettings.imageModel.ifBlank { null } },
+                                        apiKey = key
+                                    )
+                                }
+                            } catch (e: Exception) {
+                                null
+                            }
+                            if (outcome == null) {
+                                toolResult = "The image provider failed to generate the image."
+                                addBlock("tool", toolHeader, "")
+                            } else {
+                                // The image: a block of its own, with the
+                                // base64 as the text of the block.
+                                addBlock("image", outcome.base64, "")
+                                toolResult = buildString {
+                                    append("Image generated (")
+                                    append(outcome.mime)
+                                    append(").")
+                                    if (!outcome.size.isNullOrBlank()) {
+                                        append(" Size: ").append(outcome.size).append(".")
+                                    }
+                                    append(" It is shown in the chat.")
+                                }
+                                addBlock("tool", toolHeader, toolResult)
+                            }
                         }
                     } else {
                         // DEVICE TOOL: executed locally via Android Intents (alarm,

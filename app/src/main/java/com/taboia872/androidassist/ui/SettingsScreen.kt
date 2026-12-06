@@ -138,6 +138,8 @@ import com.taboia872.androidassist.memory.MemoryStore
 import com.taboia872.androidassist.llm.ModelInfo
 import com.taboia872.androidassist.search.SearchEngines
 import com.taboia872.androidassist.settings.AppSettings
+import com.taboia872.androidassist.images.ImageModel
+import com.taboia872.androidassist.images.ImageProviders
 import com.taboia872.androidassist.tools.ToolAbility
 import com.taboia872.androidassist.tts.TtsManager
 import com.taboia872.androidassist.tts.FishTts
@@ -222,6 +224,12 @@ internal val abilityGroups: List<Pair<String, List<AbilityRow>>> = listOf(
             ToolAbility.FILES, Icons.Default.Folder,
             Strings.abilityFiles, Strings.abilityFilesDesc
         )
+    ),
+    Strings.abilityGroupImage to listOf(
+        AbilityRow(
+            ToolAbility.IMAGE, Icons.Default.AutoAwesome,
+            Strings.abilityImage, Strings.abilityImageDesc
+        )
     )
 )
 
@@ -290,6 +298,9 @@ fun SettingsScreen(
     var showFishKeyDialog by remember { mutableStateOf(false) }
     var showFishModelDialog by remember { mutableStateOf(false) }
     var showFishVoiceDialog by remember { mutableStateOf(false) }
+    var showImageProviderDialog by remember { mutableStateOf(false) }
+    var showImageModelDialog by remember { mutableStateOf(false) }
+    var showImageKeyDialog by remember { mutableStateOf(false) }
     var showSearchEngineDialog by remember { mutableStateOf(false) }
     var showSearchKeyDialog by remember { mutableStateOf(false) }
     var showPersonaDialog by remember { mutableStateOf(false) }
@@ -832,7 +843,42 @@ fun SettingsScreen(
                         }
                     }
 
-                    // ---- 3. WORKSPACE + CONTACTS ---------------------------
+                    // ---- 3. IMAGENS -----------------------------------------
+                    SettingsSection(title = Strings.t(Strings.imageProvider)) {
+                        val imageProvider = ImageProviders.byId(cfg.imageProviderId)
+                        SettingsItem(
+                            icon = Icons.Default.AutoAwesome,
+                            title = Strings.t(Strings.imageProvider),
+                            subtitle = when (cfg.imageProviderId) {
+                                ImageProviders.GEMINI -> Strings.t(Strings.imageProviderGemini)
+                                else -> Strings.t(Strings.imageProviderDuckProxy)
+                            },
+                            onClick = { showImageProviderDialog = true }
+                        )
+                        // The model of the provider, when it has more than one.
+                        val providerModels = imageProvider?.models.orEmpty()
+                        if (providerModels.size > 1) {
+                            SettingsItem(
+                                icon = Icons.Default.Face,
+                                title = Strings.t(Strings.imageModel),
+                                subtitle = providerModels
+                                    .firstOrNull { it.id == cfg.imageModel }?.label
+                                    ?: Strings.t(Strings.imageModelDefault),
+                                onClick = { showImageModelDialog = true }
+                            )
+                        }
+                        // The key of the provider that needs one.
+                        if (imageProvider?.requiresKey == true) {
+                            SettingsItem(
+                                icon = Icons.Default.Key,
+                                title = Strings.t(Strings.imageProviderKey),
+                                subtitle = Strings.t(Strings.imageProviderKeyHint),
+                                onClick = { showImageKeyDialog = true }
+                            )
+                        }
+                    }
+
+                    // ---- 4. WORKSPACE + CONTACTS ---------------------------
                     SettingsSection(title = Strings.t(Strings.abilityGroupFiles)) {
                         val folderName = com.taboia872.androidassist.tools.Workspace
                             .folderName(context)
@@ -1341,6 +1387,39 @@ fun SettingsScreen(
                 showFishVoiceDialog = false
             },
             onDismiss = { showFishVoiceDialog = false }
+        )
+    }
+
+    if (showImageProviderDialog) {
+        ImageProviderDialog(
+            current = cfg.imageProviderId,
+            onSelected = { providerId ->
+                AppSettings.update { it.copy(imageProviderId = providerId) }
+                showImageProviderDialog = false
+            },
+            onDismiss = { showImageProviderDialog = false }
+        )
+    }
+
+    if (showImageModelDialog) {
+        val provider = ImageProviders.byId(cfg.imageProviderId)
+        ImageModelDialog(
+            models = provider?.models.orEmpty(),
+            current = cfg.imageModel,
+            onSelected = { modelId ->
+                AppSettings.update { it.copy(imageModel = modelId) }
+                showImageModelDialog = false
+            },
+            onDismiss = { showImageModelDialog = false }
+        )
+    }
+
+    if (showImageKeyDialog) {
+        ProviderKeyDialog(
+            providerName = Strings.t(Strings.imageProviderGemini),
+            hint = Strings.t(Strings.imageProviderKeyHint),
+            slot = "gemini-image",
+            onDismiss = { showImageKeyDialog = false }
         )
     }
 
@@ -3162,6 +3241,124 @@ private fun VoiceRow(
 
 /** Web search engine picker with per-engine privacy notes. */
 @Composable
+/**
+ * The provider of the images.
+ *
+ * Every provider answers the SAME contract (the ImageProvider interface),
+ * so the choice is only about WHERE the image is generated.
+ */
+@Composable
+private fun ImageProviderDialog(
+    current: String,
+    onSelected: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(Strings.t(Strings.imageProvider)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                ImageProviders.all().forEach { provider ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelected(provider.id) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = current == provider.id,
+                            onClick = { onSelected(provider.id) }
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                when (provider.id) {
+                                    ImageProviders.GEMINI -> Strings.t(Strings.imageProviderGemini)
+                                    else -> Strings.t(Strings.imageProviderDuckProxy)
+                                },
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                if (provider.requiresKey) {
+                                    Strings.t(Strings.imageProviderKeyHint)
+                                } else {
+                                    Strings.t(Strings.noApiKeyNeeded)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(Strings.t(Strings.cancel)) }
+        }
+    )
+}
+
+/**
+ * The image model of the provider.
+ *
+ * The chat model can also ask for a specific one through the tool; this is
+ * the DEFAULT of the turn.
+ */
+@Composable
+private fun ImageModelDialog(
+    models: List<ImageModel>,
+    current: String,
+    onSelected: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(Strings.t(Strings.imageModel)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                // The default of the provider.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelected("") }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = current.isBlank(),
+                        onClick = { onSelected("") }
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        Strings.t(Strings.imageModelDefault),
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+                models.forEach { model ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelected(model.id) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = current == model.id,
+                            onClick = { onSelected(model.id) }
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(model.label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(Strings.t(Strings.cancel)) }
+        }
+    )
+}
+
 private fun SearchEngineDialog(
     currentEngine: String,
     onEngineSelected: (String) -> Unit,

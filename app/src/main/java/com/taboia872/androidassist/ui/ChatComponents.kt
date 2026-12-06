@@ -137,6 +137,10 @@ fun MessageBubble(msg: ChatMessage, onImageClick: (String) -> Unit = {}) {
                     ToolBlock(block.text, block.detail)
                     Spacer(modifier = Modifier.height(6.dp))
                 }
+                "image" -> {
+                    GeneratedImageBlock(block.text, onImageClick)
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
                 else -> {
                     // Answer bubble (image rides along on the first one)
                     Row(
@@ -362,6 +366,50 @@ fun ToolBlock(text: String, detail: String = "") {
 
 /** Fullscreen image viewer (click attached image to open, tap to close). */
 @Composable
+/**
+ * The image the assistant generated.
+ *
+ * The block carries the base64 (without the data URL prefix). A broken
+ * base64 shows a short note instead of an empty bubble.
+ */
+@Composable
+private fun GeneratedImageBlock(imageBase64: String, onImageClick: (String) -> Unit) {
+    val bitmap = remember(imageBase64) {
+        try {
+            val bytes = android.util.Base64.decode(imageBase64, android.util.Base64.DEFAULT)
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (e: Exception) {
+            null
+        }
+    }
+    val screenW = LocalConfiguration.current.screenWidthDp.dp
+    val bubbleMax = maxOf(screenW * 0.8f, 320.dp)
+
+    if (bitmap == null) {
+        Text(
+            Strings.t(Strings.imageGeneratedBroken),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        return
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start
+    ) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = Strings.t(Strings.imageGenerated),
+            modifier = Modifier
+                .widthIn(max = bubbleMax)
+                .heightIn(max = 420.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onImageClick(imageBase64) }
+        )
+    }
+}
+
 fun ImageViewerDialog(imageBase64: String, onDismiss: () -> Unit) {
     val bmp = remember(imageBase64) {
         try {

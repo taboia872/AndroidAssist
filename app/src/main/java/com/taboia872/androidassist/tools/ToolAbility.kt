@@ -21,6 +21,8 @@ object ToolAbility {
     const val OPEN_URL = "open_url"
     /** The assistant schedules (and reads) its own tasks. */
     const val SCHEDULE = "schedule"
+    /** The assistant generates an image with the chosen image provider. */
+    const val IMAGE = "image"
 
     /** Ability id -> the tool function names it covers (one or more). */
     val TOOLS: Map<String, List<String>> = mapOf(
@@ -33,7 +35,8 @@ object ToolAbility {
             "delete_file", "delete_folder"
         ),
         OPEN_URL to listOf("open_url"),
-        SCHEDULE to listOf("schedule_task", "list_tasks", "cancel_task")
+        SCHEDULE to listOf("schedule_task", "list_tasks", "cancel_task"),
+        IMAGE to listOf("generate_image")
     )
 
     /** The memory tools — their own group, independent from the abilities. */

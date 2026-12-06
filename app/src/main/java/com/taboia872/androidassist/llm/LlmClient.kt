@@ -292,7 +292,8 @@ object LlmClient {
         "forget_memory" to "Forget a saved memory.",
         "schedule_task" to "Schedule a task for the assistant to run later.",
         "list_tasks" to "List the scheduled tasks.",
-        "cancel_task" to "Cancel a scheduled task."
+        "cancel_task" to "Cancel a scheduled task.",
+        "generate_image" to "Generate an image with the image provider."
     )
 
     /**
@@ -343,6 +344,12 @@ object LlmClient {
                 (allowedTools == null || allowedTools.contains(ability))
             ) specs.put(spec)
         }
+        // Image generation — its own group: the image provider of the
+        // Settings, behind the tool generate_image.
+        val imageAllowed = toolOverrides?.get(ToolAbility.IMAGE) ?: true
+        if (AppSettings.abilityEnabled(ToolAbility.IMAGE) && imageAllowed &&
+            (allowedTools == null || allowedTools.contains(ToolAbility.IMAGE))
+        ) specs.put(generateImageSpec())
         // Memory tools — their own group.
         if (ToolCatalog.memoryToolsDeclared(cfg, allowedTools)) {
             memoryToolSpecs().forEach { specs.put(it) }
@@ -363,6 +370,30 @@ object LlmClient {
         allowWebSearch = true,
         allowedTools = null,
         webSearchOverride = null
+    )
+
+    /**
+     * The spec of the image generation.
+     *
+     * The description tells the chat model what the tool is FOR: to write a
+     * SELF-CONTAINED prompt for the image model. The user may ask to
+     * remove personal data from it, or to improve it, and the chat model is
+     * the one that understands the request and translates it.
+     */
+    private fun generateImageSpec(): JSONObject = tool(
+        "generate_image",
+        "Generate an image with the image provider of the phone. " +
+            "Write the prompt for the image model: it must be SELF-CONTAINED, " +
+            "describing only what is visible in the picture (subject, setting, " +
+            "style, colors, light, framing). Do NOT copy the conversation into it. " +
+            "Leave out any personal or sensitive detail the user did not ask to " +
+            "show. If the user asked for a shape, a size or a style, put it in the " +
+            "prompt and in the format field.",
+        "prompt" to "The self-contained prompt for the image model",
+        extraProps = mapOf(
+            "format" to ("string" to "The shape asked, as WIDTHxHEIGHT (e.g. 1024x1536). Empty = the default"),
+            "model" to ("string" to "The image model to use, when the user asked for a specific one")
+        )
     )
 
     /**
