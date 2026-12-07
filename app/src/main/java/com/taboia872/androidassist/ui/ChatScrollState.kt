@@ -1,9 +1,10 @@
 package com.taboia872.androidassist.ui
 
-import androidx.compose.foundation.gestures.collectIsDraggedAsState
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +79,10 @@ private data class FollowInfo(
 @Composable
 fun rememberChatScrollState(listState: LazyListState): ChatScrollState {
     val scope = rememberCoroutineScope()
-    val isDragged by listState.collectIsDraggedAsState()
+    // The DRAG state of the list: the LazyListState publishes its own
+    // interaction source, and the drag (the finger) is told apart from
+    // the programmatic scroll (ours).
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
 
     // The USER'S INTENT: follow the content or not. It starts true and
     // only the user changes it (a scroll that leaves the end detaches the
@@ -162,12 +166,13 @@ fun rememberChatScrollState(listState: LazyListState): ChatScrollState {
         }
     }
 
-    val scrollToEnd = {
+    val scrollToEnd: () -> Unit = {
         following = true
         scope.launch {
             val total = listState.layoutInfo.totalItemsCount
             if (total > 0) listState.animateScrollToItem(total - 1)
         }
+        Unit
     }
 
     return ChatScrollState(
