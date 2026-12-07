@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -718,6 +719,10 @@ private fun FullscreenAssistant(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            // The scroll rules of the chat (the "stick to the bottom"
+            // pattern) — the same as in the full screen chat.
+            val chatScroll = rememberChatScrollState(listState)
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -757,6 +762,21 @@ private fun FullscreenAssistant(
                 item { Spacer(Modifier.height(1.dp)) }
             }
 
+            // The floating button: only when the chat is full and the
+            // user is not at the end.
+            if (chatScroll.showJumpToEnd) {
+                FilledTonalIconButton(
+                    onClick = { chatScroll.scrollToEnd() },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                ) {
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = Strings.t(Strings.jumpToEnd)
+                    )
+                }
+            }
 
             viewerImage?.let { img ->
                 ImageViewerDialog(imageBase64 = img, onDismiss = { viewerImage = null })

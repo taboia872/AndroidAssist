@@ -539,18 +539,11 @@ fun ChatScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // The "jump to the end" button: it appears only when there is
-            // content BELOW (the user is not at the end of the chat) and
-            // scrolls to the sentinel — the exact bottom, whatever the
-            // height of the last bubble.
-            var showJumpToEnd by remember { mutableStateOf(false) }
-            LaunchedEffect(listState) {
-                snapshotFlow {
-                    val layout = listState.layoutInfo
-                    val last = layout.totalItemsCount - 1
-                    last >= 0 && listState.firstVisibleItemIndex < last
-                }.collect { showJumpToEnd = it }
-            }
+            // The scroll rules of the chat (the "stick to the bottom"
+            // pattern): the list follows the stream while the user is at
+            // the end, and the "jump to the end" button shows only when
+            // the chat is full and the user is NOT at the end.
+            val chatScroll = rememberChatScrollState(listState)
 
             LazyColumn(
                 state = listState,
@@ -591,14 +584,9 @@ fun ChatScreen(
             }
 
             // The floating button: bottom-right corner of the message area.
-            if (showJumpToEnd) {
+            if (chatScroll.showJumpToEnd) {
                 FilledTonalIconButton(
-                    onClick = {
-                        scope.launch {
-                            val last = listState.layoutInfo.totalItemsCount - 1
-                            if (last >= 0) listState.animateScrollToItem(last)
-                        }
-                    },
+                    onClick = { chatScroll.scrollToEnd() },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(16.dp)
