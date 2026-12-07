@@ -542,30 +542,13 @@ object LlmClient {
                 if (effectivePrompt.isNotBlank()) {
                     put(JSONObject().put("role", "system").put("content", effectivePrompt))
                 }
-                toolExchanges.forEach { ex ->
-                    // The assistant message that made the call (+ any partial
-                    // answer it wrote before calling), then the tool result.
-                    put(JSONObject().apply {
-                        put("role", "assistant")
-                        if (ex.assistantContent.isNotBlank()) {
-                            put("content", ex.assistantContent)
-                        }
-                        put("tool_calls", JSONArray().put(JSONObject().apply {
-                            put("id", ex.callId)
-                            put("type", "function")
-                            put("function", JSONObject().apply {
-                                put("name", ex.callName)
-                                // The REAL arguments the model sent — not "{}".
-                                put("arguments", ex.argsJson.ifBlank { "{}" })
-                            })
-                        }))
-                    })
-                    put(JSONObject().apply {
-                        put("role", "tool")
-                        put("tool_call_id", ex.callId)
-                        put("content", ex.result)
-                    })
-                }
+                // THE CONVERSATION COMES FIRST, the tool exchanges of this
+                // turn come AFTER it. The order is what the model reads:
+                // the request that caused the call MUST be seen before the
+                // call itself. With the exchanges first, the model read
+                // "schedule_task was already called" and called it AGAIN
+                // (the duplicate-task loop). This is also the OpenAI order:
+                // user -> assistant(tool_calls) -> tool(result).
                 for ((role, content, image) in messages) {
                     if (image != null) {
                         // OpenAI vision shape: content is an array of typed parts
@@ -586,6 +569,32 @@ object LlmClient {
                     } else {
                         put(JSONObject().put("role", role).put("content", content))
                     }
+                }
+                // ...and NOW the tool exchanges of this turn, after the
+                // conversation they belong to. Each pair is the assistant
+                // message that made the call (+ any partial answer it wrote
+                // before calling) followed by the tool result.
+                toolExchanges.forEach { ex ->
+                    put(JSONObject().apply {
+                        put("role", "assistant")
+                        if (ex.assistantContent.isNotBlank()) {
+                            put("content", ex.assistantContent)
+                        }
+                        put("tool_calls", JSONArray().put(JSONObject().apply {
+                            put("id", ex.callId)
+                            put("type", "function")
+                            put("function", JSONObject().apply {
+                                put("name", ex.callName)
+                                // The REAL arguments the model sent — not "{}".
+                                put("arguments", ex.argsJson.ifBlank { "{}" })
+                            })
+                        }))
+                    })
+                    put(JSONObject().apply {
+                        put("role", "tool")
+                        put("tool_call_id", ex.callId)
+                        put("content", ex.result)
+                    })
                 }
             })
         }
