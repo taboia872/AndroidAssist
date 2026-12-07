@@ -36,10 +36,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -139,13 +141,23 @@ fun MarkdownText(
     )
 }
 
-/** Code fence with a COPY button pinned top-right (user request). */
+/**
+ * Code fence with a COPY button pinned top-right (user request) and the
+ * SYNTAX HIGHLIGHTING of the declared language.
+ *
+ * The colours come from the same highlighter the markdown renderer uses
+ * (dev.snipme:highlights), so a ```kotlin block shows keywords, strings
+ * and comments in colour instead of a wall of monospace text.
+ */
 @Composable
 private fun CopyableCodeFence(content: String, node: ASTNode) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val blockBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     val style = LocalMarkdownTypography.current.code
+    // The theme of the APP (it has its own light/dark choice, not the
+    // system's): the background's luminance decides the palette.
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     Box(modifier = Modifier.fillMaxWidth()) {
         MarkdownCodeFence(
@@ -153,13 +165,19 @@ private fun CopyableCodeFence(content: String, node: ASTNode) {
             node = node,
             style = style,
             block = { code, language, textStyle ->
+                val highlighted = CodeHighlighter.highlight(
+                    code = code,
+                    fenceLanguage = language,
+                    darkMode = isDark,
+                    baseStyle = textStyle
+                )
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     color = blockBg
                 ) {
                     Text(
-                        code,
+                        highlighted,
                         modifier = Modifier
                             .horizontalScroll(rememberScrollState())
                             .padding(10.dp),
@@ -213,9 +231,12 @@ fun MarkdownTextStreaming(
         blocks.forEachIndexed { i, block ->
             if (i > 0) Spacer(modifier = Modifier.height(6.dp))
             if (block.tableRows.isNotEmpty()) {
-                TableBlock(block.tableRows, baseStyle, linkColor, codeBackground)
+                TableBlock(
+                    block.tableRows, baseStyle, linkColor, codeBackground,
+                    alignments = block.alignments
+                )
             } else if (block.code) {
-                CodeBlockSurface(block.text, baseStyle, codeBackground)
+                CodeBlockSurface(block.text, baseStyle, codeBackground, block.language)
             } else {
                 val annotatedString = remember(block.text, color, linkColor) {
                     parseMarkdown(block.text, baseStyle, linkColor, codeBackground)
@@ -294,12 +315,25 @@ private fun TableBlock(
     rows: List<List<String>>,
     baseStyle: TextStyle,
     linkColor: Color,
-    codeBackground: Color
+    codeBackground: Color,
+    alignments: List<TableAlign> = emptyList()
 ) {
     val header = rows.first()
     val body = rows.drop(1)
     // Width of every column, in dp, from the longest cell it holds.
     val widths = remember(rows) { columnWidthsDp(rows) }
+    // The GRID lines. The old divider (outline colour, 18% alpha) was
+    // invisible against the table surface — the rows looked borderless
+    // (user report). The line takes the colour of the TEXT at a higher
+    // alpha, which always contrasts with the surface behind it.
+    val lineColor = baseStyle.color.copy(alpha = 0.45f)
+    val gridLine = @Composable { modifier: Modifier ->
+        HorizontalDivider(
+            modifier = modifier,
+            thickness = 1.dp,
+            color = lineColor
+        )
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -311,48 +345,47 @@ private fun TableBlock(
             // header
             Row {
                 header.forEachIndexed { idx, cell ->
+                    val align = alignments.getOrElse(idx) { TableAlign.LEFT }
                     Text(
                         inlineFormatted(cell.trim(), baseStyle, linkColor, codeBackground),
-                        style = baseStyle.copy(fontWeight = FontWeight.Bold),
+                        style = baseStyle.copy(
+                            fontWeight = FontWeight.Bold,
+                            textAlign = align.toTextAlign()
+                        ),
                         modifier = Modifier
                             .width(widths.getOrElse(idx) { 80.dp })
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
             }
-            // The divider needs CONTRAST against the table background: the
-            // `outline` color (a light grey in the light theme) vanished
-            // into the table surface and the rows looked borderless (user
-            // report). The color of the text itself always contrasts.
-            val lineColor = baseStyle.color.copy(alpha = 0.35f)
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 2.dp),
-                thickness = 1.dp,
-                color = lineColor
-            )
+            // The line under the header.
+            gridLine(Modifier.padding(vertical = 3.dp))
             // body — a line between the rows, so the grid can be read
-            body.forEachIndexed { rowIdx, row ->
-                if (rowIdx > 0) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 2.dp),
-                        thickness = 1.dp,
-                        color = lineColor.copy(alpha = 0.18f)
-                    )
-                }
+            body.forEach { row ->
                 Row {
                     row.forEachIndexed { idx, cell ->
+                        val align = alignments.getOrElse(idx) { TableAlign.LEFT }
                         Text(
                             inlineFormatted(cell.trim(), baseStyle, linkColor, codeBackground),
-                            style = baseStyle,
+                            style = baseStyle.copy(textAlign = align.toTextAlign()),
                             modifier = Modifier
                                 .width(widths.getOrElse(idx) { 80.dp })
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
                 }
+                // The line UNDER each row (the last one closes the grid).
+                gridLine(Modifier.padding(vertical = 3.dp))
             }
         }
     }
+}
+
+/** The GFM alignment -> the Compose one. */
+private fun TableAlign.toTextAlign(): TextAlign = when (this) {
+    TableAlign.LEFT -> TextAlign.Left
+    TableAlign.CENTER -> TextAlign.Center
+    TableAlign.RIGHT -> TextAlign.Right
 }
 
 /**
@@ -370,19 +403,41 @@ private fun MarkdownTableFromNode(
     linkColor: Color,
     codeBackground: Color
 ) {
-    val rows = remember(node, content) {
+    val raw = remember(node, content) {
         node.getTextInNode(content).toString()
             .split("\n")
-            .filter { isTableRow(it) && !isTableSeparator(it) }
-            .map { splitRow(it) }
+            .filter { isTableRow(it) }
+    }
+    val rows = remember(raw) {
+        raw.filter { !isTableSeparator(it) }.map { splitRow(it) }
     }
     if (rows.isEmpty()) return
-    TableBlock(rows, baseStyle, linkColor, codeBackground)
+    // The alignment comes from the separator row (the GFM rule).
+    val alignments = remember(raw) {
+        raw.firstOrNull { isTableSeparator(it) }?.let { parseAlignments(it) } ?: emptyList()
+    }
+    TableBlock(rows, baseStyle, linkColor, codeBackground, alignments)
 }
 
-/** Fenced code -> mono surface with horizontal scroll. */
+/**
+ * Fenced code -> mono surface with horizontal scroll and the SYNTAX
+ * HIGHLIGHTING of the declared language.
+ */
 @Composable
-private fun CodeBlockSurface(code: String, baseStyle: TextStyle, codeBackground: Color) {
+private fun CodeBlockSurface(
+    code: String,
+    baseStyle: TextStyle,
+    codeBackground: Color,
+    language: String? = null
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val style = baseStyle.copy(fontFamily = FontFamily.Monospace)
+    val highlighted = CodeHighlighter.highlight(
+        code = code,
+        fenceLanguage = language,
+        darkMode = isDark,
+        baseStyle = style
+    )
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
@@ -390,11 +445,11 @@ private fun CodeBlockSurface(code: String, baseStyle: TextStyle, codeBackground:
     ) {
         Column {
             Text(
-                code,
+                highlighted,
                 modifier = Modifier
                     .horizontalScroll(rememberScrollState())
                     .padding(10.dp),
-                style = baseStyle.copy(fontFamily = FontFamily.Monospace)
+                style = style
             )
         }
     }
@@ -405,7 +460,11 @@ private data class MdBlock(
     val code: Boolean,
     val text: String,
     /** table rows: first = header (raw markdown cells) */
-    val tableRows: List<List<String>> = emptyList()
+    val tableRows: List<List<String>> = emptyList(),
+    /** the language declared in the fence (```kotlin) */
+    val language: String? = null,
+    /** the alignment of every column (GFM: :--- / :---: / ---:) */
+    val alignments: List<TableAlign> = emptyList()
 )
 
 private fun splitBlocks(text: String): List<MdBlock> {
@@ -439,7 +498,11 @@ private fun splitBlocks(text: String): List<MdBlock> {
                 val rows = tableLines
                     .filter { !isTableSeparator(it) }
                     .map { splitRow(it) }
-                out.add(MdBlock(false, "", tableRows = rows))
+                out.add(MdBlock(
+                    false, "",
+                    tableRows = rows,
+                    alignments = parseAlignments(tableLines[1])
+                ))
             } else {
                 out.add(MdBlock(true, tableLines.joinToString("\n")))
             }
@@ -455,8 +518,8 @@ private fun splitBlocks(text: String): List<MdBlock> {
                 codeLines.add(lines[i])
                 i++
             }
-            if (i < lines.size) i++  // skip closing fence
-            out.add(MdBlock(true, codeLines.joinToString("\n")))
+            if (i < lines.size) i++ // skip closing fence
+            out.add(MdBlock(true, codeLines.joinToString("\n"), language = lang.ifBlank { null }))
         } else {
             if (prose.isNotEmpty()) prose.append("\n")
             prose.append(line)
@@ -482,6 +545,31 @@ private fun isTableSeparator(line: String): Boolean {
         .filter { it.isNotEmpty() }
         .all { Regex("^:?-{2,}:?$").matches(it) }
 }
+
+/**
+ * The ALIGNMENT of every column, read from the separator row.
+ *
+ * GFM (GitHub Flavored Markdown) defines the alignment of a column in
+ * the separator: `---` = left (the default), `:---:` = center and
+ * `---:` = right. The spec is at
+ * https://github.github.com/gfm/#tables-extension-.
+ *
+ * The old renderer ignored the separator entirely, so a table written
+ * with the centered columns came out all on the left.
+ */
+private enum class TableAlign { LEFT, CENTER, RIGHT }
+
+/** The alignment of every column of the separator row. */
+private fun parseAlignments(separator: String): List<TableAlign> =
+    separator.trim().trim('|').split('|').map { cell ->
+        val c = cell.trim()
+        when {
+            c.startsWith(":") && c.endsWith(":") -> TableAlign.CENTER
+            c.endsWith(":") -> TableAlign.RIGHT
+            c.startsWith(":") -> TableAlign.LEFT
+            else -> TableAlign.LEFT
+        }
+    }
 
 /**
  * Document-block markdown parser (prose): tables, thematic breaks, headers,
