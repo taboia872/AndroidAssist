@@ -105,10 +105,13 @@ class TaskRunnerService : Service() {
         } else base
         // The pre-prompt tells the model this is an automatic run (the
         // answer goes to a notification, not to a live conversation).
-        val context = task.contextPrompt.ifBlank {
-            com.taboia872.androidassist.i18n.Strings.t(
-                com.taboia872.androidassist.i18n.Strings.taskDefaultContext
-            )
+        // A task saved with a DEFAULT pre-prompt (the old English one, or
+        // the default in another language) follows the app's CURRENT
+        // language instead of keeping the frozen text.
+        val context = if (ScheduledTask.isDefaultContext(task.contextPrompt)) {
+            ScheduledTask.defaultContext()
+        } else {
+            task.contextPrompt
         }
         val fullPrompt = if (context.isBlank()) {
             task.prompt

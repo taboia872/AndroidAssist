@@ -769,7 +769,10 @@ object DeviceTools {
             daysOfWeek = days,
             onceAt = onceAt,
             personaId = personaId,
-            contextPrompt = args.optString("context", "").ifBlank { ScheduledTask.DEFAULT_CONTEXT },
+            // The default pre-prompt is resolved at RUN time (the app's
+            // current language). Storing the English text here froze the
+            // task's instruction in the wrong language.
+            contextPrompt = args.optString("context", ""),
             speak = args.optBoolean("speak", false)
         )
         TaskStore.upsert(context, task)

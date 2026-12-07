@@ -1,5 +1,6 @@
 package com.taboia872.androidassist.tasks
 
+import com.taboia872.androidassist.i18n.Strings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -199,11 +200,11 @@ data class ScheduledTask(
 
     companion object {
         /**
-         * The default pre-prompt: the model has to know the answer is
-         * an automatic execution (no one is typing) and that it may end
-         * up in a notification and in the chat history.
+         * The OLD default pre-prompt (hardcoded in English in the app
+         * before the default moved to the i18n). A task saved with it
+         * follows the app's CURRENT language instead of the frozen text.
          */
-        const val DEFAULT_CONTEXT =
+        const val OLD_DEFAULT_CONTEXT =
             "This is an AUTOMATIC scheduled task: the app woke up and ran " +
                 "this request by itself at the scheduled time (nobody is typing " +
                 "right now). Your answer will be shown in a notification, saved " +
@@ -212,10 +213,24 @@ data class ScheduledTask(
                 "practical, without asking for confirmation."
 
         /**
-         * The OLD default (in English): a task saved with it shows the
-         * CURRENT default (the one of the app's language) instead.
+         * The default pre-prompt in the app's CURRENT language.
+         *
+         * The model has to know the answer is an automatic execution (no
+         * one is typing) and that it may end up in a notification and in
+         * the chat history.
          */
-        const val OLD_DEFAULT_CONTEXT = DEFAULT_CONTEXT
+        fun defaultContext(): String = Strings.t(Strings.taskDefaultContext)
+
+        /**
+         * True when the stored pre-prompt is a DEFAULT (not a text the
+         * user wrote): blank, the old English one, or the current default
+         * in any language the app ships. Such a task follows the app's
+         * current language instead of a frozen text.
+         */
+        fun isDefaultContext(stored: String): Boolean =
+            stored.isBlank() ||
+                stored == OLD_DEFAULT_CONTEXT ||
+                Strings.taskDefaultContextVariants().contains(stored)
 
         const val REPEAT_DAILY = "daily"
         const val REPEAT_WEEKLY = "weekly"

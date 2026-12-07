@@ -287,10 +287,11 @@ private fun TaskEditor(
     var contextPrompt by remember {
         val stored = initial?.contextPrompt ?: ""
         mutableStateOf(
-            // A task saved with the OLD default follows the app's
-            // language (the current default).
-            if (stored.isBlank() || stored == ScheduledTask.OLD_DEFAULT_CONTEXT) {
-                Strings.t(Strings.taskDefaultContext)
+            // A task saved with a DEFAULT pre-prompt (the old English one,
+            // or the default in another language) follows the app's
+            // current language (the current default).
+            if (ScheduledTask.isDefaultContext(stored)) {
+                ScheduledTask.defaultContext()
             } else {
                 stored
             }

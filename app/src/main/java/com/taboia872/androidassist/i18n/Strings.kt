@@ -438,6 +438,17 @@ object Strings {
         else -> key
     }
 
+    /**
+     * Every shipped version of the task's default pre-prompt (the English
+     * base and the pt-BR translation).
+     *
+     * A scheduled task stores its pre-prompt TEXT. When the app's language
+     * changes, a task saved with a default (in any language) must follow
+     * the new language instead of keeping the frozen old text — this is
+     * how a saved default is recognized.
+     */
+    fun taskDefaultContextVariants(): List<String> = listOf(taskDefaultContext, pt(taskDefaultContext))
+
     private fun pt(key: String): String = when (key) {
         thinking -> "Pensando..."
         typing -> "Digitando..."
