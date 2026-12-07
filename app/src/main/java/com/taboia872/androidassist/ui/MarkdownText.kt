@@ -2,6 +2,7 @@ package com.taboia872.androidassist.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -35,6 +35,7 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -168,8 +169,7 @@ private fun CopyableCodeFence(content: String, node: ASTNode) {
                 val highlighted = CodeHighlighter.highlight(
                     code = code,
                     fenceLanguage = language,
-                    darkMode = isDark,
-                    baseStyle = textStyle
+                    darkMode = isDark
                 )
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -224,6 +224,10 @@ fun MarkdownTextStreaming(
 ) {
     val context = LocalContext.current
     val baseStyle = LocalTextStyle.current.copy(color = color)
+    // The SAME block tint of the finished message (the streaming one
+    // used `surfaceVariant`, so the table and the code block CHANGED
+    // their background the moment the answer stopped streaming).
+    val blockBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
     val blocks = remember(text) { splitBlocks(text) }
 
@@ -232,11 +236,11 @@ fun MarkdownTextStreaming(
             if (i > 0) Spacer(modifier = Modifier.height(6.dp))
             if (block.tableRows.isNotEmpty()) {
                 TableBlock(
-                    block.tableRows, baseStyle, linkColor, codeBackground,
+                    block.tableRows, baseStyle, linkColor, blockBg,
                     alignments = block.alignments
                 )
             } else if (block.code) {
-                CodeBlockSurface(block.text, baseStyle, codeBackground, block.language)
+                CodeBlockSurface(block.text, baseStyle, blockBg, block.language)
             } else {
                 val annotatedString = remember(block.text, color, linkColor) {
                     parseMarkdown(block.text, baseStyle, linkColor, codeBackground)
@@ -322,24 +326,46 @@ private fun TableBlock(
     val body = rows.drop(1)
     // Width of every column, in dp, from the longest cell it holds.
     val widths = remember(rows) { columnWidthsDp(rows) }
-    // The GRID lines. The old divider (outline colour, 18% alpha) was
-    // invisible against the table surface — the rows looked borderless
-    // (user report). The line takes the colour of the TEXT at a higher
-    // alpha, which always contrasts with the surface behind it.
+    // The GRID lines.
+    //
+    // TWO reasons the old lines were invisible:
+    //
+    // 1. The COLOUR was the problem: the `outline` colour (a light grey
+    //    in the light theme) vanishes into the table surface. The line
+    //    takes the colour of the TEXT, which always contrasts.
+    // 2. The WIDTH was the real problem: a `HorizontalDivider` is a
+    //    `Canvas(modifier.fillMaxWidth())`, and inside the
+    //    `horizontalScroll` the maxWidth is INFINITE — so the fill
+    //    collapsed the line to ZERO width and it drew nothing (the same
+    //    mechanism that collapsed the weighted columns to zero). The
+    //    line is drawn here by a Canvas of an EXPLICIT width instead.
     val lineColor = baseStyle.color.copy(alpha = 0.45f)
+    // The width of the WHOLE table (the sum of the columns), so the
+    // lines span it exactly.
+    val tableWidth = remember(widths) { widths.fold(0.dp) { acc, w -> acc + w } }
     val gridLine = @Composable { modifier: Modifier ->
-        HorizontalDivider(
-            modifier = modifier,
-            thickness = 1.dp,
-            color = lineColor
-        )
+        Canvas(
+            modifier = modifier
+                .width(tableWidth)
+                .height(1.dp)
+        ) {
+            drawLine(
+                color = lineColor,
+                start = Offset(0f, size.height / 2f),
+                end = Offset(size.width, size.height / 2f),
+                strokeWidth = size.height
+            )
+        }
     }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
         shape = RoundedCornerShape(10.dp),
-        color = codeBackground.copy(alpha = 0.6f)
+        // The background AS IT CAME: `copy(alpha = 0.6f)` REPLACES the
+        // alpha (the block tint is 0.08), and the table turned a shade
+        // darker than the code block (user report).
+        color = codeBackground
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             // header
@@ -435,8 +461,7 @@ private fun CodeBlockSurface(
     val highlighted = CodeHighlighter.highlight(
         code = code,
         fenceLanguage = language,
-        darkMode = isDark,
-        baseStyle = style
+        darkMode = isDark
     )
     Surface(
         modifier = Modifier.fillMaxWidth(),

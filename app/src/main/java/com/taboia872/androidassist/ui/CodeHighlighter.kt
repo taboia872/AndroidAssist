@@ -5,7 +5,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import dev.snipme.highlights.Highlights
@@ -95,13 +94,15 @@ object CodeHighlighter {
     fun highlight(
         code: String,
         fenceLanguage: String?,
-        darkMode: Boolean,
-        baseStyle: TextStyle
+        darkMode: Boolean
     ): AnnotatedString {
         // The builder is remembered: a new one re-analyses the code on
         // every recomposition.
+        val theme = remember(darkMode) {
+            SyntaxThemes.default(darkMode = darkMode)
+        }
         val builder = remember(darkMode) {
-            Highlights.Builder().theme(SyntaxThemes.default(darkMode = darkMode))
+            Highlights.Builder().theme(theme)
         }
         val language = languageOf(fenceLanguage)
         // The analysis runs off the composition (the code can be long).
@@ -112,12 +113,15 @@ object CodeHighlighter {
                 emptyList()
             }
         }
-        return remember(highlighted, code, baseStyle) {
+        return remember(highlighted, code, theme) {
             buildAnnotatedString {
-                append(code)
+                // The BASE colour of the whole block (the theme's `code`).
+                withStyle(SpanStyle(color = argb(theme.code))) {
+                    append(code)
+                }
                 highlighted.forEach { h ->
                     val style = when (h) {
-                        is ColorHighlight -> SpanStyle(color = Color(h.rgb))
+                        is ColorHighlight -> SpanStyle(color = argb(h.rgb))
                         is BoldHighlight -> SpanStyle(fontWeight = FontWeight.Bold)
                     }
                     addStyle(
@@ -129,4 +133,12 @@ object CodeHighlighter {
             }
         }
     }
+
+    /**
+     * The highlighter gives the colours as RGB (6 digits, NO alpha byte:
+     * `0xededed`). Compose's `Color(Int)` reads an INT as **ARGB**, so
+     * `Color(0xededed)` is `0x00ededed` — ALPHA ZERO, and the text
+     * disappears. The alpha byte is forced to 0xFF here.
+     */
+    private fun argb(rgb: Int): Color = Color(rgb or (0xFF shl 24))
 }
