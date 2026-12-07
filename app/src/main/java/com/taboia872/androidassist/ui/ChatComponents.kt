@@ -30,7 +30,10 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,6 +52,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.window.Dialog
+import android.widget.Toast
+import com.taboia872.androidassist.images.ImageActions
 
 /**
  * Block-based chat rendering (llama.cpp-style). Each message renders its
@@ -408,7 +413,13 @@ private fun GeneratedImageBlock(imageBase64: String, onImageClick: (String) -> U
     }
 }
 
-/** Fullscreen image viewer (click attached image to open, tap to close). */
+/**
+ * Fullscreen image viewer.
+ *
+ * Two small buttons in the top-right corner: SAVE (to the gallery) and
+ * SHARE (the system sheet). Tapping the image itself still closes the
+ * viewer; the buttons consume their own clicks so they do not dismiss it.
+ */
 @Composable
 fun ImageViewerDialog(imageBase64: String, onDismiss: () -> Unit) {
     val bmp = remember(imageBase64) {
@@ -417,6 +428,19 @@ fun ImageViewerDialog(imageBase64: String, onDismiss: () -> Unit) {
             android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         } catch (e: Exception) { null }
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // The result of the last action (saved / shared / failed) shown as a
+    // toast — the viewer has no room for a snackbar of its own.
+    fun run(action: () -> ImageActions.Result) {
+        val result = action()
+        val message = when (result) {
+            is ImageActions.Result.Saved -> Strings.t(Strings.imageSaved)
+            is ImageActions.Result.Shared -> Strings.t(Strings.imageShared)
+            is ImageActions.Result.Failed -> result.reason
+        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
     Dialog(onDismissRequest = onDismiss) {
         Box(
             modifier = Modifier
@@ -435,7 +459,50 @@ fun ImageViewerDialog(imageBase64: String, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+
+            // The two actions, in the top-right corner of the viewer.
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ViewerActionButton(
+                    icon = Icons.Default.Download,
+                    description = Strings.t(Strings.saveImage),
+                    onClick = { run { ImageActions.saveToGallery(context, imageBase64) } }
+                )
+                ViewerActionButton(
+                    icon = Icons.Default.Share,
+                    description = Strings.t(Strings.shareImage),
+                    onClick = { run { ImageActions.share(context, imageBase64) } }
+                )
+            }
         }
+    }
+}
+
+/**
+ * A small round button on top of the image viewer.
+ *
+ * It consumes its own click (the viewer closes when the IMAGE is
+ * tapped, so the buttons must not let the click through).
+ */
+@Composable
+private fun ViewerActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit
+) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(36.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

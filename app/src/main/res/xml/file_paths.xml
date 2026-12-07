@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- The image shared from the chat is written to the cache dir. -->
+    <cache-path
+        name="shared_images"
+        path="shared/" />
+</paths>
