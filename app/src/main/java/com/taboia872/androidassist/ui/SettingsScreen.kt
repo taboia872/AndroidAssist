@@ -1061,7 +1061,7 @@ fun SettingsScreen(
                     // ---- TOPO DA ABA SISTEMA ---------------------------
                     // As tarefas agendadas e o inspetor de prompt ficam no
                     // TOPO: sao as duas telas que o usuario abre para
-                    // configurar o assistente (pedido do Juliano).
+                    // configurar o assistente (pedido do usuario).
                     if (onOpenTasks != null) {
                         SettingsSection(title = Strings.t(Strings.tasksTitle)) {
                             SettingsItem(

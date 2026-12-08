@@ -45,21 +45,21 @@ O que **NÃO** existe ainda (verificado no código em 2026-11-16):
 |---|---|
 | Pasta apontada + tools de arquivo | ✅ feito (`493e508` + `359a4dd`) — inclusive subpastas |
 | Pasta de backup dentro da pasta apontada | ✅ feito (`96a8c57`) |
-| Agendamento de tarefa (executor em background) | ✅ **FEITO** (`4061671` + `bdfe4b8`, 2026-11-21) — agenda, FGS, `.md` na pasta, notificação; **em teste pelo Juliano** |
+| Agendamento de tarefa (executor em background) | ✅ **FEITO** (`4061671` + `bdfe4b8`, 2026-11-21) — agenda, FGS, `.md` na pasta, notificação; **em teste pelo usuario** |
 | **O modelo agenda as próprias tarefas** | ✅ **FEITO** (`977cc83` + `c97fa05`) — `schedule_task`, `list_tasks`, `cancel_task` (ability com toggle próprio) |
 | Página HTML gerada + link no chat | ❌ não existe (nenhum `WebView` no app) |
 | Modelo por tarefa / pipeline imagem→principal | ❌ não existe (`AppConfig` tem UM `model`) |
-| Tarefa agendada em forma de LISTA de tarefas | ❌ não existe (ideia do Juliano em 2026-12-02 — ver "Próximos passos") |
-| **Orquestrador**: o modelo principal usa modelos auxiliares para o que ele não faz | ❌ não existe (ideia do Juliano em 2026-12-05 — ver "(k)") |
+| Tarefa agendada em forma de LISTA de tarefas | ❌ não existe (ideia do usuario em 2026-12-02 — ver "Próximos passos") |
+| **Orquestrador**: o modelo principal usa modelos auxiliares para o que ele não faz | ❌ não existe (ideia do usuario em 2026-12-05 — ver "(k)") |
 | Tools de imagem executadas em PARALELO (várias de uma vez) | ❌ não existe (o loop de tools roda em SÉRIE — o `streamRound` chama uma tool por vez) |
 | Endpoint HTTP do app para servir as capacidades a OUTROS consumidores | ❌ não existe (a interface interna `ImageProvider` é o ponto de extensão; o endpoint é o degrau seguinte) |
 | Leitura de tela do dispositivo | ❌ não existe (pesquisa em `docs/PROACTIVITY.md`: notificação + usage-stats são o caminho barato; AccessibilityService é proibido pela Play para assistentes) |
-| Tocar mídia (música/arquivo/YouTube) | ❌ **REMOVIDO** (2026-11-19, por decisão do Juliano: o assistente não reproduz música) |
+| Tocar mídia (música/arquivo/YouTube) | ❌ **REMOVIDO** (2026-11-19, por decisão do usuario: o assistente não reproduz música) |
 | Enviar mensagem a contato específico | ❌ **REMOVIDO** (2026-12-02, junto com `share_text`, `open_app`, clipboard e mapas) |
 
 ---
 
-## Ordem de execução (acordada com o Juliano)
+## Ordem de execução (acordada com o usuario)
 
 | # | Item | Esforço | Impacto | Status |
 |---|---|---|---|---|
@@ -126,7 +126,7 @@ Ganho duplo: backup incremental (só o que mudou) + é o "workspace" do app.
 ### (e) Contato + WhatsApp — ❌ REMOVIDO (2026-12-02)
 
 Removido junto com `share_text`, `open_app`, clipboard e mapas, por decisão do
-Juliano. O `tools/Contacts.kt`, o `tools/TextNormalize.kt`, a permissão
+usuario. O `tools/Contacts.kt`, o `tools/TextNormalize.kt`, a permissão
 `READ_CONTACTS` e a whitelist `allowedApps` saíram do app. **Não reintroduzir
 sem pedido explícito.**
 
@@ -172,7 +172,7 @@ Resolve o caso de o modelo atual não ter visão.
 agendamento (`TaskScheduler`, `AlarmManager.setExactAndAllowWhileIdle`), o
 receiver (`TaskReceiver`, com `BOOT_COMPLETED`) e a execução
 (`TaskRunnerService`, foreground service `dataSync`). O resultado fica **só
-no histórico do chat** (o `.md` foi removido a pedido do Juliano).
+no histórico do chat** (o `.md` foi removido a pedido do usuario).
 
 **Estendido em 2026-12-02:** repetição **intra-dia** (`REPEAT_INTERVAL`, a
 cada N minutos) com **janela de horário** (fora dela a tarefa nunca dispara),
@@ -188,7 +188,7 @@ a regra de idioma, no idioma do app (`Strings.taskAnswerLanguage`).
 
 ### (f) O modelo agenda as próprias tarefas — FEITO (2026-11-21)
 
-**Pedido do Juliano (2026-11-21):** depois que as tarefas agendadas
+**Pedido do usuario (2026-11-21):** depois que as tarefas agendadas
 funcionarem, o próximo passo e o modelo poder criar as proprias
 tarefas pelo chat. O exemplo dele:
 
@@ -225,7 +225,7 @@ Desenho sugerido:
 
 ## (g) Tarefa agendada em forma de LISTA de tarefas — ⬜ IDEIA DO USUÁRIO (2026-12-02)
 
-**Pedido do Juliano:** "criar tarefa agendada em forma de lista de tarefa".
+**Pedido do usuario:** "criar tarefa agendada em forma de lista de tarefa".
 
 Hoje `ScheduledTask` é UMA instrução (`prompt`) + horário + recorrência. A
 ideia é a tarefa virar uma **lista de itens** (um checklist), em vez de um
@@ -251,7 +251,7 @@ O que isso muda:
 
 ## (k) Orquestrador + geração de imagem — 🟡 PARCIAL (2026-12-05)
 
-**A IDEA (do Juliano, 2026-12-05):** o app como uma inteligência que
+**A IDEA (do usuario, 2026-12-05):** o app como uma inteligência que
 **entende o próprio aplicativo e o que tem em volta**, e usa **modelos
 auxiliares** para o que ela não consegue fazer sozinha — gerar um áudio que
 não sabe gerar, enxergar uma imagem que talvez não veja, criar um documento.
