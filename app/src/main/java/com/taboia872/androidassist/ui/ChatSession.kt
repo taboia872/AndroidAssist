@@ -345,7 +345,7 @@ class ChatSession(private val persistenceContext: android.content.Context? = nul
         status = Strings.t(Strings.thinking)
         messages = messages + ChatMessage(
             "user",
-            listOf(ChatBlock("answer", q.ifBlank { "What's in this image?" })),
+            listOf(ChatBlock("answer", q.ifBlank { Strings.t(Strings.imageQuestion) })),
             imageBase64 = imageBase64
         )
 

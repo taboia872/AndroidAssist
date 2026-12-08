@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -357,6 +358,29 @@ private fun TableBlock(
             )
         }
     }
+    // The VERTICAL line on the LEFT edge of a cell (the border between
+    // two columns).
+    //
+    // It is drawn by the CELL ITSELF (`drawBehind`), not by a
+    // `VerticalDivider`: that one is a `Canvas(modifier.fillMaxHeight())`
+    // and the height is INFINITE inside the horizontal scroll, so it
+    // would collapse to zero (the same trap of the horizontal line). The
+    // `drawBehind` of the cell uses the height the cell really has, so
+    // the line always matches the row.
+    val cellBorder = @Composable { isFirst: Boolean ->
+        if (isFirst) {
+            Modifier
+        } else {
+            Modifier.drawBehind {
+                drawLine(
+                    color = lineColor,
+                    start = Offset(0f, 0f),
+                    end = Offset(0f, size.height),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+        }
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -380,6 +404,7 @@ private fun TableBlock(
                         ),
                         modifier = Modifier
                             .width(widths.getOrElse(idx) { 80.dp })
+                            .then(cellBorder(idx == 0))
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
@@ -396,6 +421,7 @@ private fun TableBlock(
                             style = baseStyle.copy(textAlign = align.toTextAlign()),
                             modifier = Modifier
                                 .width(widths.getOrElse(idx) { 80.dp })
+                                .then(cellBorder(idx == 0))
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
